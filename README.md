@@ -1,5 +1,7 @@
 # Launcher AI locale
 
+**Italiano** · [English](README.en.md)
+
 Un launcher per Windows che avvia modelli linguistici sul tuo PC con
 [llama.cpp](https://github.com/ggml-org/llama.cpp), senza usare la riga di comando, e apre un
 assistente con voce, documenti, ricerca web e controllo del codice Python. Tutto gira in locale.
@@ -8,6 +10,7 @@ assistente con voce, documenti, ricerca web e controllo del codice Python. Tutto
 > `.gguf` models, handles GPU/RAM profiles, downloads models from Hugging Face and opens a local
 > assistant with speech recognition (Whisper), offline neural voices (Kokoro), optional voice
 > cloning (Qwen3-TTS), sandboxed web search and file tools. The interface is in Italian.
+> Full English instructions: [README.en.md](README.en.md).
 
 ## Cosa fa
 - Trova da solo i modelli `.gguf` (anche quelli di LM Studio) e li avvia con un clic.
