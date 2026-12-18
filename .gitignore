@@ -21,3 +21,6 @@ Launcher.exe
 *.py0
 *.py1
 old/
+
+# Percorso di Python scelto per Launcher.exe (personale)
+launcher_python.txt
