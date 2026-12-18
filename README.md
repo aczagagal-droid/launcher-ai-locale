@@ -53,6 +53,14 @@ Le impostazioni vengono ricordate in `launcher_config.json`, creato al primo avv
 `exe\compila_exe.bat` crea `Launcher.exe`, un piccolo avviatore con icona che apre il launcher
 senza la finestra nera. Usa il compilatore C# già presente in Windows.
 
+### Se hai più versioni di Python
+Le dipendenze vanno installate nello stesso Python che avvia il launcher. Se lo Studio romanzi non si
+apre, o mancano le voci, Whisper o la ricerca web, di solito il launcher sta usando un altro Python.
+- **Con `Launcher.exe`**: crea accanto all'exe un file `launcher_python.txt` con dentro solo il
+  percorso di `pythonw.exe`, per esempio `C:\Program Files\Python310\pythonw.exe`.
+- **Con `avvia_launcher.bat`**: viene usato il primo `python` del PATH. Per vedere quale, scrivi
+  `where python` nel Prompt dei comandi.
+
 ## Impostazioni
 - **Contesto**: più è alto, più memoria usa. 16384 è un buon punto di partenza.
 - **Layer su GPU**: `auto` o 99 = tutto sulle GPU.

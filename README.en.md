@@ -52,6 +52,15 @@ It must sit in the same folder as `launcher.py`. It is not digitally signed, so 
 "Windows protected your PC": click "More info", then "Run anyway". You can also rebuild it from
 source with `exe\compila_exe.bat`, which uses the C# compiler that ships with Windows.
 
+### If you have several Python versions
+The dependencies must be installed in the same Python that starts the launcher. If the novel studio
+does not open, or voices, Whisper or web search are missing, the launcher is usually running on a
+different Python.
+- **With `Launcher.exe`**: next to the exe, create a file named `launcher_python.txt` containing only
+  the path to `pythonw.exe`, for example `C:\Program Files\Python310\pythonw.exe`.
+- **With `avvia_launcher.bat`**: the first `python` in PATH is used. To see which one, type
+  `where python` in the Command Prompt.
+
 ## Settings
 - **Contesto** (context): higher uses more memory. 16384 is a good starting point.
 - **Layer su GPU** (GPU layers): `auto` or 99 = everything on the GPUs.
