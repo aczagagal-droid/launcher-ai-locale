@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>MiniMax H3 Director — Prompt Compiler</title>
+<style>
+  :root{
+    --canvas: #24301f;
+    --node-green: #3d5236;
+    --node-green-line: #5c7a52;
+    --widget: #1e1e1e;
+    --widget-2: #181818;
+    --widget-3: #141414;
+    --line: #333;
+    --text: #e8e8e6;
+    --muted: #93a186;
+    --muted-2: #6f7d65;
+    --blue: #2c5aa0;
+    --teal: #0f6e56;
+    --red: #9e3b1c;
+    --mono: 'SFMono-Regular', 'IBM Plex Mono', Consolas, monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background: var(--canvas);
+    color:var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    min-height:100vh;
+    padding:28px 16px 90px;
+  }
+  .stage{ max-width:840px; margin:0 auto; }
+
+  .titlebar{
+    display:flex; align-items:center; gap:12px;
+    margin-bottom:18px;
+  }
+  .titlebar .dot{ width:9px; height:9px; border-radius:50%; background:var(--node-green-line); }
+  .titlebar h1{ font-size:16px; font-weight:600; margin:0; color:var(--text); letter-spacing:.01em; }
+  .titlebar .sub{ font-size:12px; color:var(--muted); margin-left:auto; text-align:right; }
+
+  .node{
+    background: var(--node-green);
+    border:1px solid var(--node-green-line);
+    border-radius:8px;
+    padding:14px;
+    margin-bottom:16px;
+  }
+  .node > .node-title{
+    font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase;
+    color:#cfe0c8; padding:2px 4px 10px;
+  }
+
+  .widget{
+    background: var(--widget);
+    border-radius:5px;
+    padding:14px 16px;
+    margin-bottom:8px;
+  }
+  .widget:last-child{ margin-bottom:0; }
+  .widget-label{
+    font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:9px; display:flex; justify-content:space-between; align-items:center;
+  }
+  .widget-label .note{ text-transform:none; font-weight:400; color:var(--muted-2); letter-spacing:0; font-size:10.5px; }
+
+  label.f{ display:block; font-size:10.5px; color:var(--muted); margin-bottom:6px; letter-spacing:.02em; }
+  input[type=text], input[type=number]{
+    background: var(--widget-3); border:1px solid var(--line); border-radius:4px;
+    color:var(--text); font-family:var(--mono); font-size:12.5px; padding:9px 10px; outline:none; width:100%;
+  }
+  select{
+    background: var(--widget-3); border:1px solid var(--line); border-radius:4px;
+    color:var(--text); font-family:var(--mono); font-size:12px; padding:9px 10px; outline:none; width:100%;
+  }
+  input:focus, select:focus{ border-color:var(--node-green-line); }
+  textarea{
+    width:100%; background: var(--widget-3); border:1px solid var(--line); border-radius:4px;
+    color:var(--text); font-family:-apple-system, sans-serif; font-size:13.5px; line-height:1.55;
+    padding:11px 12px; resize:vertical; outline:none;
+  }
+  textarea:focus{ border-color:var(--node-green-line); }
+  .field-row{ display:flex; gap:12px; margin-bottom:12px; }
+  .field{ flex:1; }
+  .checkbox-row{ display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .checkbox-row input{ width:auto; }
+  .checkbox-row label{ margin:0; font-size:12px; color:var(--text); }
+
+  /* two-column sub-widgets (Overall Soundscape / Non Diegetic Music style) */
+  .two-col{ display:flex; gap:8px; }
+  .two-col .widget{ flex:1; margin-bottom:0; }
+
+  /* toolbar-style pill buttons */
+  button{
+    font-family:-apple-system, sans-serif; font-size:12px; font-weight:500; letter-spacing:.01em;
+    border-radius:16px; padding:9px 16px; cursor:pointer;
+    border:1px solid var(--node-green-line); background: var(--widget); color:#d9e4d4;
+    transition:background .15s ease, border-color .15s ease;
+  }
+  button:hover{ background:#262f22; border-color:#7a9a6c; }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  button.primary{ background:#3f6b34; border-color:#5c8a4c; color:#eaf5e4; }
+  button.primary:hover{ background:#4a7a3d; }
+  button.ghost{ border-color:var(--line); color:var(--muted); font-size:11px; padding:7px 13px; }
+  button.ghost:hover{ background:#242424; border-color:#555; }
+
+  .actions{ display:flex; align-items:center; gap:12px; margin-top:4px; }
+  .status{ font-family:var(--mono); font-size:11.5px; color:var(--muted); }
+  .status.err{ color:#e08a6a; }
+  .status.ok{ color:#8fce7c; }
+  .roll{
+    display:inline-block; width:9px; height:9px; border-radius:50%;
+    border:2px solid var(--node-green-line); border-top-color:#cfe0c8;
+    animation:spin .7s linear infinite; margin-right:6px; vertical-align:-1px;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  /* shot cards styled as timeline segments */
+  .shot{
+    background: var(--widget-2);
+    border-radius:5px;
+    margin-bottom:8px;
+    overflow:hidden;
+  }
+  .shot .seg-bar{ height:5px; }
+  .shot:nth-child(3n+1) .seg-bar{ background: var(--blue); }
+  .shot:nth-child(3n+2) .seg-bar{ background: var(--teal); }
+  .shot:nth-child(3n+3) .seg-bar{ background: var(--red); }
+  .shot .shot-body{ padding:13px 15px; }
+  .shot-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:9px; }
+  .shot-title{ font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.05em; color:var(--muted); }
+  .shot:nth-child(3n+1) .shot-title{ color:#6f9cdc; }
+  .shot:nth-child(3n+2) .shot-title{ color:#4fc7a8; }
+  .shot:nth-child(3n+3) .shot-title{ color:#e08a6a; }
+  .shot textarea{ min-height:58px; margin-bottom:9px; }
+  .shot .meta-row{ display:flex; gap:12px; align-items:flex-end; }
+  .shot .dur-field{ width:120px; }
+  .shot .timestamp{ font-family:var(--mono); font-size:10.5px; color:var(--muted-2); padding-bottom:9px; }
+  .remove-shot{
+    font-family:var(--mono); font-size:10.5px; color:var(--muted);
+    background:none; border:1px solid var(--line); border-radius:3px;
+    padding:3px 8px; cursor:pointer;
+  }
+  .remove-shot:hover{ color:#e08a6a; border-color:#e08a6a; }
+
+  /* subject / @ref cards */
+  .ref-grid{ display:flex; gap:8px; align-items:flex-start; }
+  .ref-grid > .shot{ flex:1; margin-bottom:0; }
+  .ref-card{ flex:1; background: var(--widget-2); border-radius:5px; overflow:hidden; }
+  .ref-drop{
+    padding:20px 10px 14px; text-align:center; color:var(--muted-2);
+  }
+  .ref-drop .ref-icon{
+    width:26px; height:26px; margin:0 auto 6px; opacity:.5;
+    border:1px solid var(--muted-2); border-radius:4px;
+    display:flex; align-items:center; justify-content:center; font-size:13px;
+  }
+  .ref-drop .ref-name{ font-family:var(--mono); font-size:11px; color:#b9c4af; margin-bottom:3px; }
+  .ref-drop .ref-hint{ font-size:10.5px; }
+  .ref-fields{ padding:0 13px 13px; }
+  .ref-fields label.f{ margin-top:8px; }
+  .ref-fields textarea{ min-height:48px; font-size:12.5px; }
+  .ref-fields input[type=text]{ font-family:-apple-system, sans-serif; font-size:12.5px; }
+
+  .out-block{ margin-bottom:14px; }
+  .out-block label.f{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .copy-mini{
+    font-family:var(--mono); font-size:10px; color:var(--muted);
+    background:none; border:none; cursor:pointer; padding:0;
+  }
+  .copy-mini:hover{ color:#cfe0c8; }
+  .out-compiled{ font-family:var(--mono); font-size:12px; min-height:200px; color:#cfe0c8; }
+
+  .hint{ font-size:11.5px; color:var(--muted-2); line-height:1.7; margin-top:10px; }
+  code{ background: var(--widget-3); border:1px solid var(--line); border-radius:3px; padding:1px 5px; color:#cfe0c8; font-family:var(--mono); }
+  .empty{ color:var(--muted-2); font-weight:400; }
+
+  /* mode switch styled like the node's mode dropdown pill */
+  .mode-switch{ display:flex; gap:0; background:var(--widget-3); border:1px solid var(--line); border-radius:16px; padding:3px; margin-bottom:14px; }
+  .mode-switch .opt{
+    flex:1; text-align:center; padding:9px 10px; border-radius:13px; cursor:pointer;
+    font-size:12px; font-weight:500; color:var(--muted);
+  }
+  .mode-switch .opt .tt{ display:block; font-size:12.5px; }
+  .mode-switch .opt .st{ display:block; font-size:10px; color:var(--muted-2); margin-top:1px; }
+  .mode-switch .opt.active{ background:#3f6b34; color:#eaf5e4; }
+  .mode-switch .opt.active .st{ color:#cfe0c8; }
+  .mode-switch .opt.mode-b.active{ background:#2a5f56; }
+
+  .panel{ display:none; }
+  .panel.active{ display:block; }
+  .cf-row{ display:flex; gap:12px; align-items:center; margin-bottom:8px; }
+  .cf-row code{ flex:1; font-family:var(--mono); font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cf-row select{ flex:1; }
+  .cf-chk{ display:flex; gap:8px; align-items:center; font-size:12px; color:var(--muted); margin:6px 0; }
+  .cf-result a{ color:#8fce7c; font-family:var(--mono); font-size:11.5px; display:block; margin-top:6px; }
+  .cf-result video{ max-width:100%; margin-top:8px; border-radius:4px; }
+  /* comfy file picker */
+  #b-picker-list .picker-item{ padding:5px 8px; border-radius:4px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  #b-picker-list .picker-item:hover{ background:var(--border); }
+  #b-picker-list .picker-item.is-dir{ color:var(--muted-2); }
+  #b-picker-list .picker-item.is-video{ color:#8fce7c; }
+  /* ref video list */
+  .ref-video-card{ background:var(--node-bg); border:1px solid var(--border); border-radius:6px; padding:10px; margin-bottom:8px; }
+  .ref-video-card .rvc-row{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .ref-video-card .rvc-row label{ font-size:10.5px; color:var(--muted-2); min-width:80px; }
+  .ref-video-card .rvc-row input[type=number]{ width:70px; }
+  .ref-video-card .rvc-preview{ max-width:100%; max-height:120px; border-radius:4px; display:block; margin:6px 0 4px; }
+  .ref-video-card .rvc-meta{ font-size:10.5px; color:var(--muted-2); }
+  .ref-video-card .rvc-status{ font-size:10.5px; margin-top:2px; display:block; }
+  .ref-video-card .rvc-remove{ margin-left:auto; font-size:11px; }
+  .cf-progress-wrap{ margin:8px 0 2px; display:none; }
+  .cf-progress-wrap.visible{ display:block; }
+  .cf-progress-bar{ height:6px; border-radius:3px; background:var(--border); overflow:hidden; }
+  .cf-progress-fill{ height:100%; border-radius:3px; background:#8fce7c; width:0%; transition:width .3s ease; }
+  .cf-progress-label{ font-size:10.5px; color:var(--muted-2); margin-top:3px; }
+  input[type=file]{ color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="titlebar">
+    <span class="dot"></span>
+    <h1>MiniMax H3 Director — Prompt Compiler</h1>
+    <span class="sub">italiano → Ollama → ComfyUI</span>
+  </div>
+
+  <div class="node">
+    <div class="node-title">connessione ollama</div>
+    <div class="widget">
+      <div class="field-row">
+        <div class="field" style="flex:2">
+          <label class="f" for="server-url">SERVER URL <span class="note">(proxy del launcher → llama-server)</span></label>
+          <input type="text" id="server-url" value="/ollama-api/v1/chat/completions">
+        </div>
+        <div class="field" style="flex:1">
+          <label class="f" for="model-name">MODEL ID</label>
+          <input type="text" id="model-name" value="" placeholder="es. mistral, llama3.2">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="ghost" id="test-conn-btn">Testa connessione</button>
+        <span class="status" id="test-status"></span>
+      </div>
+      <div class="hint">Carica un modello nel launcher (llama-server si avvia automaticamente sulla porta 8080), poi usa il pulsante <strong>🎬 Prompt Compiler</strong> per aprire questa pagina — il launcher fa da proxy ed evita qualsiasi blocco CORS. L'URL <code>/ollama-api/…</code> è il percorso proxy; non modificarlo. Clicca «Testa connessione» per rilevare automaticamente il modello caricato.</div>
+    </div>
+  </div>
+
+  <div class="node">
+    <div class="node-title">connessione comfyui</div>
+    <div class="widget">
+      <div class="field-row">
+        <div class="field" style="flex:2">
+          <label class="f" for="cf-url">COMFYUI URL</label>
+          <input type="text" id="cf-url" value="http://127.0.0.1:8188">
+        </div>
+        <div class="field" style="flex:1">
+          <label class="f" for="cf-file">WORKFLOW (API JSON)</label>
+          <input type="file" id="cf-file" accept=".json,application/json">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="ghost" id="cf-test-btn">Testa connessione</button>
+        <span class="status" id="cf-test-status"></span>
+      </div>
+      <div id="cf-map-wrap" style="display:none; margin-top:14px">
+        <label class="f" for="cf-node">NODO MINIMAX H3 DIRECTOR</label>
+        <select id="cf-node" style="margin-bottom:12px"></select>
+        <label class="f">CAMPO DEL NODO → COSA CI SCRIVO</label>
+        <div id="cf-rows"></div>
+        <label class="cf-chk"><input type="checkbox" id="cf-seed" checked> Nuovo seed casuale a ogni invio</label>
+        <label class="cf-chk"><input type="checkbox" id="cf-auto"> Invia automaticamente a ComfyUI appena il prompt è generato</label>
+        <div class="actions cf-actions" style="margin-top:12px">
+          <button class="primary cf-send">Invia a ComfyUI ▶</button>
+          <button class="ghost cf-stop">Interrompi</button>
+          <span class="status cf-status"></span>
+        </div>
+        <div class="cf-progress-wrap">
+          <div class="cf-progress-bar"><div class="cf-progress-fill"></div></div>
+          <div class="cf-progress-label"></div>
+        </div>
+        <div class="cf-result"></div>
+      </div>
+      <div class="hint">1) Avvia ComfyUI con <code>--enable-cors-header "*"</code>. 2) In ComfyUI esporta il workflow con <code>Export (API)</code> e caricalo qui. 3) Scegli il nodo: se è il MiniMax H3 Director viene compilato in automatico, altrimenti abbini tu i campi. Le scelte vengono ricordate.</div>
+    </div>
+  </div>
+
+  <div class="node">
+    <div class="node-title">soggetti — @ref1 / @ref2 / @ref3</div>
+    <div class="widget">
+      <div class="widget-label">soggetti <span class="note">facoltativo — lascia vuoto ciò che non usi</span></div>
+      <div id="subjects-container" class="ref-grid"></div>
+      <div class="actions" style="margin-top:10px">
+        <button class="ghost" id="subjects-go-btn">Traduci soggetti →</button>
+        <span class="status" id="subjects-status"></span>
+      </div>
+      <div id="subjects-output" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <div class="mode-switch">
+    <div class="opt mode-a active" data-tab="a">
+      <span class="tt">Blocco 1 · FL2VA</span>
+      <span class="st">primo video, nessun riferimento</span>
+    </div>
+    <div class="opt mode-b" data-tab="b">
+      <span class="tt">Continuazione · REF2VA</span>
+      <span class="st">prosegue da un video — mantiene la story line</span>
+    </div>
+  </div>
+
+  <!-- ================= PANEL A: FL2VA (first block) ================= -->
+  <div class="panel panel-a active" id="panel-a">
+    <div class="node">
+      <div class="node-title">global prompt</div>
+      <div class="widget">
+        <div class="widget-label">stile visivo <span class="note">lente, luce, palette, grana, mood</span></div>
+        <textarea id="a-style" placeholder="Es: inseguimento nel deserto, luce dorata del tardo pomeriggio, lente anamorfica, poca profondità di campo, grana fine, colori caldi contro un cielo blu, energia da camera a mano..." style="min-height:75px"></textarea>
+      </div>
+      <div class="two-col" style="margin-top:8px">
+        <div class="widget">
+          <div class="widget-label">overall soundscape</div>
+          <textarea id="a-audio" placeholder="Il rombo del motore che sale e scende, vento sul microfono, sibilo sotto le gomme..." style="min-height:70px"></textarea>
+        </div>
+        <div class="widget">
+          <div class="widget-label">non diegetic music</div>
+          <textarea id="a-music" placeholder="Lascia vuoto per N/A, oppure descrivi la colonna sonora..." style="min-height:70px"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="node-title">main — shot in sequenza</div>
+      <div id="a-shots-container"></div>
+      <button id="a-add-shot-btn" style="margin-top:4px">+ Aggiungi shot</button>
+    </div>
+
+    <div class="node">
+      <div class="widget" style="background:transparent; padding:6px 4px">
+        <div class="actions">
+          <button class="primary" id="a-go-btn">Genera con llama-server →</button>
+          <span class="status" id="a-status"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="node" id="a-output-card" style="display:none">
+      <div class="node-title">output — pronto da incollare</div>
+      <div class="widget">
+        <div class="out-block">
+          <label class="f">GLOBAL PROMPT <button class="copy-mini" data-copy="a-out-global">copia</button></label>
+          <textarea id="a-out-global" readonly style="min-height:75px"></textarea>
+        </div>
+      </div>
+      <div id="a-out-shots"></div>
+      <div class="widget">
+        <div class="out-block" style="margin-bottom:0">
+          <label class="f">COMPILED PROMPT <span class="empty">(anteprima / solo se il tuo nodo ha un campo compiled editabile)</span> <button class="copy-mini" data-copy="a-out-compiled">copia</button></label>
+          <textarea id="a-out-compiled" readonly class="out-compiled"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PANEL B: REF2VA (continuation) ================= -->
+  <div class="panel panel-b" id="panel-b">
+    <div class="node">
+      <div class="node-title">video di riferimento</div>
+      <div class="widget">
+        <div id="b-ref-video-list"></div>
+        <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap">
+          <button id="b-add-ref-video-btn">+ Carica file locale</button>
+          <button class="ghost" id="b-pick-comfy-btn">📂 Scegli da ComfyUI output</button>
+        </div>
+        <!-- modale selezione file ComfyUI -->
+        <div id="b-comfy-picker" style="display:none; background:var(--node-bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px">
+            <span style="font-size:11px; color:var(--muted-2); flex:1" id="b-picker-path">output/video</span>
+            <button class="ghost" id="b-picker-up" style="font-size:11px">↑ su</button>
+            <button class="ghost" id="b-picker-close" style="font-size:11px">✕</button>
+          </div>
+          <div id="b-picker-list" style="max-height:200px; overflow-y:auto; font-size:12px"></div>
+        </div>
+        <div class="widget-label">chi/cosa si vede <span class="note">da mantenere identico nel video</span></div>
+        <textarea id="b-ref-subject" placeholder="Es: la pilota con tuta arancione sulla moto da cross, vista di profilo" style="min-height:58px; margin-bottom:12px"></textarea>
+        <label class="f" for="b-ref-visual-retention">QUANTO VA CONSERVATO (VISIVO)</label>
+        <select id="b-ref-visual-retention" style="margin-bottom:12px">
+          <option value="fully_preserved">fully_preserved — identico, cambia solo l'azione</option>
+          <option value="partially_preserved" selected>partially_preserved — coerente ma con margine di variazione</option>
+          <option value="attribute_transfer">attribute_transfer — solo alcuni attributi passano al nuovo soggetto</option>
+          <option value="weak_reference">weak_reference — solo ispirazione generale</option>
+        </select>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="b-use-audio">
+          <label for="b-use-audio">porta avanti anche l'audio del video di riferimento</label>
+        </div>
+        <div id="b-audio-fields" style="display:none">
+          <label class="f" for="b-ref-audio">COSA DELL'AUDIO VA MANTENUTO</label>
+          <textarea id="b-ref-audio" placeholder="Es: il rombo continuo del motore, stessa intensità" style="min-height:48px; margin-bottom:12px"></textarea>
+          <label class="f" for="b-ref-audio-retention">QUANTO VA CONSERVATO (AUDIO)</label>
+          <select id="b-ref-audio-retention">
+            <option value="fully_copy">fully_copy — stesso suono, continua identico</option>
+            <option value="partially_copy" selected>partially_copy — stesso carattere, può evolvere</option>
+            <option value="reference">reference — solo timbro/stile di riferimento</option>
+            <option value="weak_reference">weak_reference — ispirazione generale</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="node-title">global prompt — continuazione</div>
+      <div class="widget">
+        <div class="widget-label">storia fin qui <span class="note">compilata automaticamente — modifica se serve, oppure resetta per ricominciare da capo</span></div>
+        <textarea id="b-story-so-far" placeholder="(vuoto per il primo video della sequenza — verrà compilato automaticamente dopo ogni generazione)" style="min-height:65px"></textarea>
+        <div style="display:flex; gap:8px; margin-top:6px; align-items:center">
+          <button class="ghost" id="b-reset-story-btn" style="font-size:11px; padding:5px 11px">↺ Reset storia</button>
+          <span style="font-size:10.5px; color:var(--muted-2)">Resetta prima di iniziare una nuova sequenza.</span>
+        </div>
+      </div>
+      <div class="widget" style="margin-top:8px">
+        <div class="widget-label">note di stile aggiuntive <span class="note">solo variazioni rispetto al video di riferimento — facoltativo</span></div>
+        <textarea id="b-style" placeholder="Lascia vuoto se lo stile resta lo stesso. Scrivi qui solo eventuali variazioni (es: ora è quasi buio, la luce è più blu)..." style="min-height:55px"></textarea>
+      </div>
+      <div class="two-col" style="margin-top:8px">
+        <div class="widget">
+          <div class="widget-label">overall soundscape</div>
+          <textarea id="b-audio-new" placeholder="Es: il motore continua a rombare, ora si sente anche il fruscio del vento più forte..." style="min-height:65px"></textarea>
+        </div>
+        <div class="widget">
+          <div class="widget-label">non diegetic music</div>
+          <textarea id="b-music" placeholder="Lascia vuoto per N/A, oppure descrivi la colonna sonora..." style="min-height:65px"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="node-title">main — nuovi shot</div>
+      <div id="b-shots-container"></div>
+      <button id="b-add-shot-btn" style="margin-top:4px">+ Aggiungi shot</button>
+    </div>
+
+    <div class="node">
+      <div class="widget" style="background:transparent; padding:6px 4px">
+        <div class="actions">
+          <button class="primary" id="b-go-btn">Genera con llama-server →</button>
+          <span class="status" id="b-status"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="node" id="b-output-card" style="display:none">
+      <div class="node-title">output — global prompt (ref2va, sei sezioni)</div>
+      <div class="widget">
+        <div class="out-block" style="margin-bottom:0">
+          <label class="f">GLOBAL PROMPT <button class="copy-mini" data-copy="b-out-compiled">copia tutto</button></label>
+          <textarea id="b-out-compiled" readonly class="out-compiled"></textarea>
+        </div>
+      </div>
+      <div class="hint">Il video selezionato viene caricato automaticamente su ComfyUI al momento dell'invio. Incolla il Global Prompt nel nodo dopo aver attivato REF2VA. Le etichette <code>&lt;Subject 1&gt;</code>, <code>&lt;Video 1&gt;</code>, <code>&lt;Audio 1&gt;</code> assumono che sia l'unico riferimento caricato — se ne aggiungi altri, rinumera a mano.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+
+const $ = id => document.getElementById(id);
+
+/* ---------- connection test (Ollama) ---------- */
+const testBtn = $('test-conn-btn');
+const testStatus = $('test-status');
+
+/** Ricava il prefisso base per le chiamate API Ollama dall'endpoint configurato.
+ *  Supporta sia URL relativi (/ollama-api/...) che assoluti (http://localhost:11434/...).
+ */
+function ollamaBase(chatUrl){
+  chatUrl = chatUrl.trim();
+  // URL relativo → proxy del launcher (es. /ollama-api/v1/chat/completions)
+  if(chatUrl.startsWith('/')){
+    return chatUrl.replace(/\/v1\/.*$/, '').replace(/\/$/, '') || '/ollama-api';
+  }
+  // URL assoluto → chiamata diretta (solo se il server aggiunge CORS)
+  try{
+    const u = new URL(chatUrl);
+    u.pathname = u.pathname.replace(/\/v1\/.*$/, '').replace(/\/$/, '') || '/';
+    return u.toString().replace(/\/$/, '');
+  }catch(e){
+    return null;
+  }
+}
+
+testBtn.addEventListener('click', async () => {
+  const chatUrl = $('server-url').value.trim();
+  const base = ollamaBase(chatUrl);
+  testBtn.disabled = true;
+  setStatus(testStatus, '<span class="roll"></span>verifico…');
+
+  if(!base){
+    setStatus(testStatus, 'Server URL non valido.', 'err');
+    testBtn.disabled = false;
+    return;
+  }
+
+  try{
+    // llama-server espone /v1/models (API OpenAI-compatibile)
+    const res = await fetch(base + '/v1/models');
+    if(!res.ok){
+      const t = await res.text();
+      throw new Error('Il server ha risposto HTTP ' + res.status + ' — ' + t.slice(0,150));
+    }
+    const data = await res.json();
+    // /v1/models restituisce { data: [ { id: "...", ... }, ... ] }
+    const ids = (data?.data || []).map(m => m.id).filter(Boolean);
+    if(ids.length === 0){
+      setStatus(testStatus, 'Server raggiunto, ma nessun modello trovato.', 'err');
+    } else {
+      const current = $('model-name').value.trim();
+      if(!current || !ids.includes(current)){
+        $('model-name').value = ids[0];
+      }
+      setStatus(testStatus, 'Connesso ✓ — modelli disponibili: ' + ids.join(', '), 'ok');
+    }
+  }catch(err){
+    console.error(err);
+    let msg = err.message || String(err);
+    if(msg.includes('Failed to fetch')){
+      msg = 'Impossibile raggiungere llama-server. Controlla che: 1) un modello sia caricato nel launcher (llama-server deve essere in ascolto su porta 8080), 2) questa pagina sia aperta tramite il pulsante 🎬 Prompt Compiler nel launcher (non come file://).';
+    }
+    setStatus(testStatus, msg, 'err');
+  }finally{
+    testBtn.disabled = false;
+  }
+});
+
+/* ================= SUBJECTS (shared) ================= */
+const SYSTEM_PROMPT_SUBJECTS = `You are a prompt engineer specialized in the MiniMax H3 Director node's Subject slots, used inside ComfyUI.
+
+Each subject slot in the node has two fields:
+- "Describe": a concise visual description of who/what this subject is (appearance, clothing, distinguishing features).
+- "Called": a short noun phrase used to refer to this subject after its first mention in the prompt (e.g. "the rider", "the girl", "the biker").
+
+You receive a JSON array, written in Italian, of up to 3 subjects:
+[
+  { "describe_it": "...", "called_it": "..." },
+  ...
+]
+"called_it" may be empty — if so, infer a short, natural call name yourself from the description.
+
+Translate and reinterpret into English. Return ONLY a JSON array of the same length, this exact shape, nothing else (no markdown fences, no commentary):
+[
+  { "describe_en": "...", "called_en": "..." },
+  ...
+]
+
+RULES
+- describe_en: one concise sentence, concrete visual detail (appearance, clothing, materials, distinguishing features), no vague adjectives.
+- called_en: 2-4 words, lowercase, starting with "the" (e.g. "the rider", "the old fisherman"), no punctuation.
+- No negations. No text/watermarks/logos/copyrighted brands or characters.
+
+Return raw JSON only.`;
+
+function buildSubjectSlots(){
+  const container = $('subjects-container');
+  container.innerHTML = '';
+  for(let i = 1; i <= 3; i++){
+    const div = document.createElement('div');
+    div.className = 'shot';
+    div.innerHTML = `
+      <div class="shot-head"><span class="shot-title">@ref${i}</span></div>
+      <label>Describe (italiano)</label>
+      <textarea class="subj-describe" placeholder="Es: una ragazza con la tuta arancione, capelli raccolti, corre lungo il marciapiede" style="min-height:55px; margin-bottom:10px"></textarea>
+      <label>Called <span class="empty" style="font-family:var(--mono);font-size:10.5px">(facoltativo — nome breve dopo la prima menzione, es. "la ragazza"; se lo lasci vuoto lo inventa il modello)</span></label>
+      <input type="text" class="subj-called" placeholder="es: la ragazza">
+    `;
+    container.appendChild(div);
+  }
+}
+buildSubjectSlots();
+
+const subjStatus = $('subjects-status');
+const subjGoBtn = $('subjects-go-btn');
+const subjOutput = $('subjects-output');
+
+subjGoBtn.addEventListener('click', async () => {
+  const slots = Array.from($('subjects-container').querySelectorAll('.shot')).map(el => ({
+    describe_it: el.querySelector('.subj-describe').value.trim(),
+    called_it: el.querySelector('.subj-called').value.trim()
+  })).filter(s => s.describe_it); // skip empty slots
+
+  if(slots.length === 0){
+    setStatus(subjStatus, 'Compila almeno un soggetto (campo Describe) prima di tradurre.', 'err');
+    return;
+  }
+
+  subjGoBtn.disabled = true;
+  subjOutput.innerHTML = '';
+  setStatus(subjStatus, '<span class="roll"></span>traduzione in corso su llama-server…');
+
+  try{
+    const parsed = await callOllama(SYSTEM_PROMPT_SUBJECTS, JSON.stringify(slots));
+    if(!Array.isArray(parsed)) throw new Error('Formato di risposta inatteso (attesa una lista).');
+
+    parsed.forEach((s, i) => {
+      const block = document.createElement('div');
+      block.className = 'shot';
+      block.innerHTML = `
+        <div class="shot-head"><span class="shot-title">@ref${i+1} — output</span></div>
+        <div class="out-block">
+          <label>Describe <button class="copy-mini" data-copy="subj-out-desc-${i}">copia</button></label>
+          <textarea id="subj-out-desc-${i}" readonly style="min-height:50px">${(s.describe_en||'').trim()}</textarea>
+        </div>
+        <div class="out-block" style="margin-bottom:0">
+          <label>Called <button class="copy-mini" data-copy="subj-out-called-${i}">copia</button></label>
+          <input type="text" id="subj-out-called-${i}" readonly value="${(s.called_en||'').trim()}">
+        </div>
+      `;
+      subjOutput.appendChild(block);
+    });
+    wireCopyButtons(subjOutput);
+    setStatus(subjStatus, 'fatto — copia Describe e Called nello slot @ref corrispondente nel nodo.', 'ok');
+  }catch(err){
+    console.error(err);
+    let msg = err.message || String(err);
+    if(msg.includes('Failed to fetch')) msg = 'Impossibile raggiungere Ollama. Controlla che sia in esecuzione (ollama serve) e che questa pagina sia aperta tramite il launcher.';
+    setStatus(subjStatus, msg, 'err');
+  }finally{
+    subjGoBtn.disabled = false;
+  }
+});
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.opt[data-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.opt[data-tab]').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ---------- shared helpers ---------- */
+function formatTimestamp(totalSeconds){
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds - mins * 60;
+  const secsStr = secs.toFixed(2).padStart(5, '0');
+  return String(mins).padStart(2,'0') + ':' + secsStr;
+}
+function stripFences(s){
+  return s.replace(/^```(json)?/i, '').replace(/```$/,'').trim();
+}
+function setStatus(el, msg, kind){
+  el.className = 'status' + (kind ? ' ' + kind : '');
+  el.innerHTML = msg;
+}
+async function callOllama(systemPrompt, userPayload){
+  const url = $('server-url').value.trim();
+  const model = $('model-name').value.trim() || 'mistral';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: model,
+      temperature: 0.4,
+      stream: false,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPayload }
+      ]
+    })
+  });
+  if(!res.ok){
+    const t = await res.text();
+    throw new Error('HTTP ' + res.status + ' — ' + t.slice(0,200));
+  }
+  const data = await res.json();
+  // Ollama OpenAI-compat: stessa struttura choices[0].message.content
+  const raw = data?.choices?.[0]?.message?.content?.trim()
+           || data?.message?.content?.trim(); // fallback formato nativo /api/chat
+  if(!raw) throw new Error('Risposta vuota da Ollama.');
+  try{
+    return JSON.parse(stripFences(raw));
+  }catch(e){
+    throw new Error('Il modello non ha restituito JSON valido. Prova un modello istruzione (es. mistral, llama3.2, qwen2.5). Risposta grezza: ' + raw.slice(0,300));
+  }
+}
+function wireCopyButtons(root){
+  root.querySelectorAll('.copy-mini').forEach(btn => {
+    btn.onclick = async () => {
+      const val = document.getElementById(btn.dataset.copy).value;
+      try{
+        await navigator.clipboard.writeText(val);
+        const old = btn.textContent;
+        btn.textContent = 'copiato ✓';
+        setTimeout(() => btn.textContent = old, 1200);
+      }catch(e){}
+    };
+  });
+}
+
+/* generic shot-list builder, used by both panels */
+function makeShotList(containerId, addBtnId){
+  const container = $(containerId);
+  let count = 0;
+
+  function updatePreviews(){
+    let cursor = 0;
+    Array.from(container.querySelectorAll('.shot')).forEach(el => {
+      el.querySelector('.ts-preview').textContent = formatTimestamp(cursor);
+      const dur = parseFloat(el.querySelector('.shot-dur').value) || 0;
+      cursor += dur;
+    });
+  }
+
+  function addShot(){
+    count++;
+    const id = count;
+    const div = document.createElement('div');
+    div.className = 'shot';
+    div.innerHTML = `
+      <div class="shot-head">
+        <span class="shot-title">SHOT ${id}</span>
+        <button class="remove-shot" type="button">rimuovi</button>
+      </div>
+      <textarea class="shot-text" placeholder="Descrivi lo shot in italiano..."></textarea>
+      <div class="meta-row">
+        <div class="dur-field">
+          <label>Durata (sec)</label>
+          <input type="number" class="shot-dur" min="0.1" step="0.1" value="2">
+        </div>
+        <div class="timestamp">inizio: <span class="ts-preview">—</span></div>
+      </div>
+    `;
+    container.appendChild(div);
+    div.querySelector('.remove-shot').addEventListener('click', () => { div.remove(); updatePreviews(); });
+    div.querySelector('.shot-dur').addEventListener('input', updatePreviews);
+    updatePreviews();
+  }
+
+  $(addBtnId).addEventListener('click', addShot);
+  addShot(); addShot(); addShot();
+
+  return {
+    getShots(){
+      return Array.from(container.querySelectorAll('.shot')).map(el => ({
+        text: el.querySelector('.shot-text').value.trim(),
+        dur: parseFloat(el.querySelector('.shot-dur').value) || 0
+      }));
+    }
+  };
+}
+
+/* ================= PANEL A LOGIC (FL2VA) ================= */
+const SYSTEM_PROMPT_A = `You are a prompt engineer specialized in the MiniMax H3 Director node (FL2VA mode, first block, no references), used inside ComfyUI.
+
+You receive a JSON object describing a video scene, written in Italian:
+{
+  "style_it": "global visual style description",
+  "audio_it": "ambient/diegetic sound description",
+  "music_it": "non-diegetic score description, may be empty",
+  "shots_it": ["shot 1 description", "shot 2 description", ...]
+}
+
+Translate and reinterpret every field into polished, concrete, cinematic English. Return ONLY a JSON object of this exact shape, nothing else (no markdown fences, no commentary):
+{
+  "style_en": "...",
+  "audio_en": "...",
+  "music_en": "...",
+  "shots_en": ["...", "...", ...]
+}
+
+RULES
+- style_en: one or two flowing sentences on visual style — lens, lighting, film grain, color palette, camera energy, mood. Concrete, no vague adjectives.
+- audio_en: one flowing sentence on the ambient/diegetic soundscape (what is physically heard).
+- music_en: if music_it is empty, return exactly "N/A". Otherwise describe the score concretely.
+- shots_en: same array length/order as shots_it. Each entry: a short, vivid, present-tense cinematic shot description (10-30 words), naming the shot type where relevant (wide establishing shot, low tracking shot, close-up, aerial, etc).
+  - Shot 1 reads as an opening/establishing beat, standing alone (do not start with "cut to").
+  - Every shot after the first reads as a continuation, typically starting with "cut to a..." or "we cut to...".
+  - Never include timestamps or shot numbers inside shots_en.
+  - No negations. No text/watermarks/logos/copyrighted brands or characters.
+
+Return raw JSON only.`;
+
+const shotsA = makeShotList('a-shots-container', 'a-add-shot-btn');
+const aStatus = $('a-status');
+const aGoBtn = $('a-go-btn');
+const aOutputCard = $('a-output-card');
+
+$('a-go-btn').addEventListener('click', async () => {
+  const style_it = $('a-style').value.trim();
+  const audio_it = $('a-audio').value.trim();
+  const music_it = $('a-music').value.trim();
+  const shots = shotsA.getShots();
+  const shots_it = shots.map(s => s.text);
+  const durations = shots.map(s => s.dur);
+
+  if(!style_it || !audio_it || shots_it.length === 0 || shots_it.some(s => !s)){
+    setStatus(aStatus, 'Compila stile, audio e il testo di ogni shot prima di generare.', 'err');
+    return;
+  }
+
+  aGoBtn.disabled = true;
+  aOutputCard.style.display = 'none';
+  setStatus(aStatus, '<span class="roll"></span>generazione in corso su llama-server…');
+
+  try{
+    const parsed = await callOllama(SYSTEM_PROMPT_A, JSON.stringify({ style_it, audio_it, music_it, shots_it }));
+    renderOutputA(parsed, durations);
+    setStatus(aStatus, 'fatto.', 'ok');
+  }catch(err){
+    console.error(err);
+    let msg = err.message || String(err);
+    if(msg.includes('Failed to fetch')) msg = 'Impossibile raggiungere llama-server. Controlla che un modello sia caricato nel launcher.';
+    setStatus(aStatus, msg, 'err');
+  }finally{
+    aGoBtn.disabled = false;
+  }
+});
+
+function renderOutputA(parsed, durations){
+  const style_en = (parsed.style_en || '').trim();
+  const audio_en = (parsed.audio_en || '').trim();
+  const music_en = (parsed.music_en || 'N/A').trim();
+  const shots_en = Array.isArray(parsed.shots_en) ? parsed.shots_en.map(s => (s||'').trim()) : [];
+
+  $('a-out-global').value = `${style_en}\nAudio: ${audio_en}`;
+
+  const shotsOutDiv = $('a-out-shots');
+  shotsOutDiv.innerHTML = '';
+  let cursor = 0;
+  const timestamps = [];
+  shots_en.forEach((text, i) => {
+    timestamps.push(cursor);
+    cursor += durations[i] || 0;
+    const block = document.createElement('div');
+    block.className = 'out-block';
+    block.innerHTML = `
+      <label>Segment Prompt — Shot ${i+1} <span class="empty" style="font-family:var(--mono);font-size:10.5px">(inizio ${formatTimestamp(timestamps[i])})</span> <button class="copy-mini" data-copy="a-out-shot-${i}">copia</button></label>
+      <textarea id="a-out-shot-${i}" readonly style="min-height:55px">${text}</textarea>
+    `;
+    shotsOutDiv.appendChild(block);
+  });
+
+  let compiled = `integrated_multimodal_description: ${style_en} Audio: ${audio_en}`;
+  shots_en.forEach((text, i) => {
+    compiled += i === 0 ? ` [Shot 1] ${text}` : ` [Shot ${i+1}] At ${formatTimestamp(timestamps[i])}, ${text}`;
+  });
+  compiled += `\n\noverall_soundscape: ${audio_en}\nnon_diegetic_music: ${music_en}`;
+  $('a-out-compiled').value = compiled;
+
+  aOutputCard.style.display = 'block';
+  wireCopyButtons(aOutputCard);
+  afterRender('a', aOutputCard, parsed, durations);
+}
+
+/* ================= PANEL B LOGIC (REF2VA continuation) ================= */
+const SYSTEM_PROMPT_B = `You are a prompt engineer specialized in the MiniMax H3 Director node (REF2VA mode, continuation of an existing clip via a reference video), used inside ComfyUI.
+
+You receive a JSON object, written in Italian:
+{
+  "ref_subject_it": "who/what appears in the reference video, to keep consistent",
+  "use_ref_audio": true/false,
+  "ref_audio_it": "what to carry over from the reference video's audio, may be empty",
+  "style_it": "optional additional visual style notes for the new shots, may be empty",
+  "audio_it": "ambient/diegetic soundscape for the new shots",
+  "music_it": "non-diegetic score description, may be empty",
+  "shots_it": ["shot description 1", "shot description 2", ...],
+  "story_so_far": "optional — English summary of all clips already generated in this sequence, to maintain story continuity. Empty for the first continuation."
+}
+
+Translate and reinterpret every field into concrete, cinematic English. Return ONLY a JSON object of this exact shape, nothing else (no markdown fences, no commentary):
+{
+  "ref_subject_en": "...",
+  "ref_audio_en": "...",
+  "style_en": "...",
+  "audio_en": "...",
+  "music_en": "...",
+  "shots_en": ["...", "...", ...]
+}
+
+RULES
+- ref_subject_en: a concise phrase naming who/what the reference video shows, with distinguishing visual detail (appearance, clothing, material). Will be inserted after "<Subject 1> is ...".
+- ref_audio_en: if use_ref_audio is false or ref_audio_it is empty, return "". Otherwise a short phrase describing the carried-over sound.
+- style_en: if style_it is empty, return "". Otherwise one flowing sentence of additional/changed visual style notes.
+- audio_en: one flowing sentence describing the ambient/diegetic soundscape of the NEW shots.
+- music_en: if music_it is empty, return exactly "N/A". Otherwise describe the score concretely.
+- shots_en: same array length/order as shots_it. Each entry: a short, vivid, present-tense cinematic shot description (10-30 words), naming the shot type where relevant. Every shot here is a continuation of the reference video's action — later shots read as cuts ("cut to a...").
+  - IMPORTANT: if story_so_far is provided, the new shots must continue coherently from that narrative — same subject, same visual world, evolving action.
+  - Never include timestamps or shot numbers inside shots_en.
+  - No negations. No text/watermarks/logos/copyrighted brands or characters.
+
+Return raw JSON only.`;
+
+// Accumula la storia dei clip già generati per mantenere la continuità narrativa
+let storyHistory = [];
+
+const shotsB = makeShotList('b-shots-container', 'b-add-shot-btn');
+const bStatus = $('b-status');
+const bGoBtn = $('b-go-btn');
+const bOutputCard = $('b-output-card');
+
+// ---- REF2VA: lista video multipli ----
+const REF_KEY = 'h3-ref-videos-v1';
+let refVideoItems = []; // { file?, startFrame, lenFrame, objectUrl?, uploaded?: {filename,videoFile,fileSize} }
+
+function refSave(){
+  try{
+    const data = refVideoItems.map(item => item.uploaded
+      ? { uploaded: item.uploaded, startFrame: item.startFrame||0, lenFrame: item.lenFrame||0 }
+      : null
+    ).filter(Boolean);
+    localStorage.setItem(REF_KEY, JSON.stringify(data));
+  }catch(e){}
+}
+
+function refLoad(){
+  try{
+    const data = JSON.parse(localStorage.getItem(REF_KEY) || '[]');
+    if(!Array.isArray(data) || !data.length) return;
+    data.forEach(saved => {
+      const idx = refVideoItems.length;
+      refVideoItems.push({ uploaded: saved.uploaded, startFrame: saved.startFrame||0, lenFrame: saved.lenFrame||0 });
+      $('b-ref-video-list').appendChild(refVideoCard(idx, saved));
+    });
+  }catch(e){}
+}
+
+function refVideoCard(idx, saved){
+  const card = document.createElement('div');
+  card.className = 'ref-video-card';
+  card.dataset.idx = idx;
+  const startVal = saved?.startFrame || 0;
+  const lenVal   = saved?.lenFrame   || 0;
+  card.innerHTML = `
+    <div class="rvc-row">
+      <span class="rvc-label" style="font-size:11px; color:var(--muted-2); flex:1">Video ${idx+1}</span>
+      <button class="ghost rvc-remove" style="font-size:11px">✕</button>
+    </div>
+    <div class="rvc-preview-wrap" style="display:none">
+      <video class="rvc-preview" controls muted></video>
+      <div class="rvc-meta"></div>
+    </div>
+    <div class="rvc-row" style="margin-top:6px; flex-wrap:wrap; gap:6px">
+      <input type="file" class="rvc-file" accept="video/*,.mp4,.webm,.mov,.avi,.mkv" style="flex:1; min-width:160px">
+    </div>
+    <div class="rvc-row" style="margin-top:6px">
+      <label>Inizio (frame)</label>
+      <input type="number" class="rvc-start" value="${startVal}" min="0" step="1">
+      <label style="margin-left:12px">Durata (frame, 0=auto)</label>
+      <input type="number" class="rvc-len" value="${lenVal}" min="0" step="1">
+    </div>
+    <span class="rvc-status"></span>`;
+
+  // Se ripristinato da localStorage, mostra il video già caricato su ComfyUI
+  if(saved?.uploaded){
+    const ft = saved.uploaded.fileType || 'input';
+    const u = cfBase() + `/view?filename=${encodeURIComponent(saved.uploaded.filename)}&subfolder=${encodeURIComponent(saved.uploaded.videoFile.includes('/') ? saved.uploaded.videoFile.split('/')[0] : '')}&type=${ft}`;
+    card.querySelector('.rvc-preview').src = u;
+    card.querySelector('.rvc-meta').textContent = '📁 ' + saved.uploaded.filename + ' (già su ComfyUI)';
+    card.querySelector('.rvc-preview-wrap').style.display = 'block';
+    const st = card.querySelector('.rvc-status');
+    st.textContent = '✓ caricato in precedenza — scegli un file per sostituirlo';
+    st.style.color = '#8fce7c';
+  }
+
+  card.querySelector('.rvc-file').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if(!file) return;
+    refVideoItems[idx] = refVideoItems[idx] || {};
+    refVideoItems[idx].file = file;
+    refVideoItems[idx].uploaded = null; // reset uploaded, verrà ricaricato
+    if(refVideoItems[idx].objectUrl) URL.revokeObjectURL(refVideoItems[idx].objectUrl);
+    const url = URL.createObjectURL(file);
+    refVideoItems[idx].objectUrl = url;
+    card.querySelector('.rvc-preview').src = url;
+    card.querySelector('.rvc-meta').textContent = file.name + ' — ' + (file.size/1024/1024).toFixed(1) + ' MB';
+    card.querySelector('.rvc-preview-wrap').style.display = 'block';
+    const st = card.querySelector('.rvc-status');
+    st.textContent = ''; st.style.color = '';
+  });
+
+  // Salva start/len al cambio
+  card.querySelector('.rvc-start').addEventListener('change', e => {
+    if(refVideoItems[idx]) refVideoItems[idx].startFrame = parseInt(e.target.value)||0;
+    refSave();
+  });
+  card.querySelector('.rvc-len').addEventListener('change', e => {
+    if(refVideoItems[idx]) refVideoItems[idx].lenFrame = parseInt(e.target.value)||0;
+    refSave();
+  });
+
+  card.querySelector('.rvc-remove').addEventListener('click', () => {
+    if(refVideoItems[idx]?.objectUrl) URL.revokeObjectURL(refVideoItems[idx].objectUrl);
+    refVideoItems.splice(idx, 1);
+    card.remove();
+    document.querySelectorAll('.ref-video-card').forEach((c,i) => {
+      c.dataset.idx = i;
+      c.querySelector('.rvc-label').textContent = 'Video ' + (i+1);
+    });
+    refSave();
+  });
+
+  return card;
+}
+
+$('b-add-ref-video-btn').addEventListener('click', () => {
+  const idx = refVideoItems.length;
+  refVideoItems.push({ startFrame:0, lenFrame:0 });
+  $('b-ref-video-list').appendChild(refVideoCard(idx));
+});
+
+// ---- Picker file ComfyUI ----
+let pickerCurrentPath = 'video'; // cartella di default
+
+async function pickerOpen(path){
+  pickerCurrentPath = path || 'video';
+  $('b-picker-path').textContent = pickerCurrentPath || '/';
+  $('b-picker-list').innerHTML = '<span style="color:var(--muted-2);font-size:11px">caricamento…</span>';
+  $('b-comfy-picker').style.display = 'block';
+  try{
+    // Usa l'API /api/v1/folder-paths o /object_info o semplicemente /api/comfyui per listare i file
+    // ComfyUI ha /api/v1/folder-paths per le cartelle principali
+    // Per listare i file dentro una cartella usa /api/v1/folder-paths e poi /view_metadata
+    // Il modo più semplice: GET /api/v1/folder-paths non lista i file — usiamo invece
+    // GET /api/v1/files?directory=output/video (endpoint recente) oppure
+    // il classico /object_info non va bene
+    // Usiamo l'endpoint /api/v1/folder-paths per cartelle root, poi costruiamo URL /view
+    const url = cfBase() + '/api/v1/files?directory=' + encodeURIComponent(pickerCurrentPath) + '&recursive=false&limit=200';
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    renderPickerList(data);
+  }catch(e){
+    // Fallback: prova con il vecchio endpoint /api/comfyui/folder_paths non esiste
+    // Proviamo con /api/v1/folder-paths e mostriamo solo i file noti
+    $('b-picker-list').innerHTML = `<div style="color:#e07c7c;font-size:11px; padding:6px">
+      Impossibile listare i file (${e.message}).<br>
+      <span style="color:var(--muted-2)">Incolla il path manualmente:</span><br>
+      <input type="text" id="picker-manual-path" placeholder="es: video/MiniMax_H3_Director_00001_.mp4" style="width:100%; margin-top:4px">
+      <button class="ghost" id="picker-manual-add" style="margin-top:4px; font-size:11px">Aggiungi</button>
+    </div>`;
+    $('picker-manual-add')?.addEventListener('click', () => {
+      const p = $('picker-manual-path')?.value?.trim();
+      if(p) pickerSelectFile(p);
+    });
+  }
+}
+
+function renderPickerList(data){
+  const list = $('b-picker-list');
+  list.innerHTML = '';
+  // data può essere array di oggetti o array di stringhe a seconda della versione ComfyUI
+  const items = Array.isArray(data) ? data : (data.files || data.items || []);
+  if(!items.length){ list.innerHTML = '<span style="color:var(--muted-2);font-size:11px;padding:6px;display:block">Nessun file trovato.</span>'; return; }
+  items.forEach(item => {
+    const name = typeof item === 'string' ? item : (item.name || item.filename || '');
+    const isDir = typeof item === 'object' && (item.type === 'dir' || item.is_dir || item.isDir);
+    const isVideo = /\.(mp4|webm|mov|avi|mkv)$/i.test(name);
+    if(!isDir && !isVideo) return; // mostra solo cartelle e video
+    const row = document.createElement('div');
+    row.className = 'picker-item ' + (isDir ? 'is-dir' : 'is-video');
+    row.innerHTML = (isDir ? '📁 ' : '🎬 ') + esc(name);
+    row.addEventListener('click', () => {
+      if(isDir){
+        pickerOpen(pickerCurrentPath ? pickerCurrentPath + '/' + name : name);
+      } else {
+        pickerSelectFile(pickerCurrentPath ? pickerCurrentPath + '/' + name : name);
+      }
+    });
+    list.appendChild(row);
+  });
+  if(!list.children.length) list.innerHTML = '<span style="color:var(--muted-2);font-size:11px;padding:6px;display:block">Nessun video trovato.</span>';
+}
+
+function pickerSelectFile(filePath){
+  // filePath es: "video/MiniMax_H3_Director_00001_.mp4"
+  const parts = filePath.split('/');
+  const filename = parts[parts.length - 1];
+  const subfolder = parts.slice(0, -1).join('/');
+  const videoFile = filePath;
+  const viewUrl = cfBase() + `/view?filename=${encodeURIComponent(filename)}&subfolder=${encodeURIComponent(subfolder)}&type=output`;
+
+  const idx = refVideoItems.length;
+  const saved = { uploaded: { filename, videoFile, fileSize: 0, fileType:'output' }, startFrame: 0, lenFrame: 0 };
+  refVideoItems.push({ uploaded: { filename, videoFile, fileSize: 0, fileType:'output' }, startFrame: 0, lenFrame: 0 });
+  const card = refVideoCard(idx, saved);
+  // Aggiorna il player con l'URL corretto (output, non input)
+  card.querySelector('.rvc-preview').src = viewUrl;
+  card.querySelector('.rvc-meta').textContent = '🎬 ' + filename + ' (output ComfyUI)';
+  card.querySelector('.rvc-preview-wrap').style.display = 'block';
+  const st = card.querySelector('.rvc-status');
+  st.textContent = '✓ selezionato da ComfyUI output';
+  st.style.color = '#8fce7c';
+  $('b-ref-video-list').appendChild(card);
+  refSave();
+  $('b-comfy-picker').style.display = 'none';
+}
+
+$('b-pick-comfy-btn').addEventListener('click', () => pickerOpen('video'));
+$('b-picker-close').addEventListener('click', () => { $('b-comfy-picker').style.display = 'none'; });
+$('b-picker-up').addEventListener('click', () => {
+  const parts = pickerCurrentPath.split('/').filter(Boolean);
+  parts.pop();
+  pickerOpen(parts.join('/') || '');
+});
+
+// Upload di tutti i video e restituzione lista refInfo
+async function uploadAllRefVideos(){
+  const results = [];
+  const cards = document.querySelectorAll('.ref-video-card');
+  for(const card of cards){
+    const idx = parseInt(card.dataset.idx);
+    const item = refVideoItems[idx] || {};
+    const file = item.file || card.querySelector('.rvc-file')?.files?.[0];
+    if(!file) continue;
+    const statusEl = card.querySelector('.rvc-status');
+    const startFrame = parseInt(card.querySelector('.rvc-start')?.value || '0') || 0;
+    const lenFrame   = parseInt(card.querySelector('.rvc-len')?.value  || '0') || 0;
+    if(statusEl){ statusEl.textContent = 'caricamento…'; statusEl.style.color = 'var(--muted-2)'; }
+    const fd = new FormData();
+    fd.append('image', file, file.name);
+    fd.append('type', 'input');
+    fd.append('subfolder', 'whatdreamscost');
+    fd.append('overwrite', 'true');
+    try{
+      const res = await fetch(cfBase() + '/upload/image', { method:'POST', body: fd });
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const filename = data.name || file.name;
+      const subfolder = data.subfolder || 'whatdreamscost';
+      const videoFile = subfolder ? subfolder + '/' + filename : filename;
+      if(statusEl){ statusEl.textContent = '✓ ' + filename; statusEl.style.color = '#8fce7c'; }
+      const refInfo = { filename, videoFile, fileSize: file.size, startFrame, lenFrame };
+      // Salva in localStorage per il ripristino alla prossima sessione
+      if(refVideoItems[idx]){
+        refVideoItems[idx].uploaded = { filename, videoFile, fileSize: file.size };
+        refVideoItems[idx].startFrame = startFrame;
+        refVideoItems[idx].lenFrame = lenFrame;
+      }
+      results.push(refInfo);
+    }catch(e){
+      if(statusEl){ statusEl.textContent = '✗ ' + e.message; statusEl.style.color = '#e07c7c'; }
+      throw e;
+    }
+  }
+  refSave(); // persisti dopo tutti gli upload
+  return results;
+}
+
+// Inietta tutti i video in motionSegments dentro timeline_data
+function injectRefVideosInTimeline(node, refInfoList){
+  let td;
+  try{ td = JSON.parse(node.inputs.timeline_data); }catch(e){ return; }
+  const totalFrames = td.normalDurationFrames || 120;
+
+  td.motionSegments = refInfoList.map((r, i) => {
+    const start  = r.startFrame || 0;
+    const length = r.lenFrame   || totalFrames;
+    const id = (Date.now() + i) + Math.random().toString(36).slice(2, 8);
+    return {
+      id,
+      type: 'motion_video',
+      start,
+      length,
+      trimStart: 0,
+      videoDurationFrames: length,
+      videoFile: r.videoFile,
+      fileName: r.filename,
+      videoStrength: 1,
+      videoAttentionStrength: 0.65,
+      resampleMode: 'nearest',
+      previewThumbs: [],
+      previewThumbSourceFrames: length,
+      fileSize: r.fileSize || 0,
+      imageB64: ''
+    };
+  });
+
+  node.inputs.timeline_data = JSON.stringify(td);
+}
+
+$('b-use-audio').addEventListener('change', (e) => {
+  $('b-audio-fields').style.display = e.target.checked ? 'block' : 'none';
+});
+
+$('b-reset-story-btn').addEventListener('click', () => {
+  storyHistory = [];
+  $('b-story-so-far').value = '';
+  setStatus(bStatus, 'Storia resettata — il prossimo video riparte senza contesto narrativo.', 'ok');
+});
+
+$('b-go-btn').addEventListener('click', async () => {
+  const ref_subject_it = $('b-ref-subject').value.trim();
+  const use_ref_audio = $('b-use-audio').checked;
+  const ref_audio_it = use_ref_audio ? $('b-ref-audio').value.trim() : '';
+  const style_it = $('b-style').value.trim();
+  const audio_it = $('b-audio-new').value.trim();
+  const music_it = $('b-music').value.trim();
+  const shots = shotsB.getShots();
+  const shots_it = shots.map(s => s.text);
+  const durations = shots.map(s => s.dur);
+  const story_so_far = $('b-story-so-far').value.trim();
+
+  if(!ref_subject_it || !audio_it || shots_it.length === 0 || shots_it.some(s => !s)){
+    setStatus(bStatus, 'Compila almeno: cosa contiene il video di riferimento, audio ambientale nuovo, e il testo di ogni shot.', 'err');
+    return;
+  }
+  if(use_ref_audio && !ref_audio_it){
+    setStatus(bStatus, 'Hai spuntato "porta avanti l\'audio" ma non hai descritto cosa mantenere.', 'err');
+    return;
+  }
+
+  bGoBtn.disabled = true;
+  bOutputCard.style.display = 'none';
+  setStatus(bStatus, '<span class="roll"></span>generazione in corso su llama-server…');
+
+  try{
+    const parsed = await callOllama(SYSTEM_PROMPT_B, JSON.stringify({
+      ref_subject_it, use_ref_audio, ref_audio_it, style_it, audio_it, music_it, shots_it,
+      story_so_far: story_so_far || ''
+    }));
+    renderOutputB(parsed, durations, use_ref_audio);
+    setStatus(bStatus, 'fatto.', 'ok');
+  }catch(err){
+    console.error(err);
+    let msg = err.message || String(err);
+    if(msg.includes('Failed to fetch')) msg = 'Impossibile raggiungere llama-server. Controlla che un modello sia caricato nel launcher.';
+    setStatus(bStatus, msg, 'err');
+  }finally{
+    bGoBtn.disabled = false;
+  }
+});
+
+function renderOutputB(parsed, durations, useRefAudio){
+  const ref_subject_en = (parsed.ref_subject_en || '').trim();
+  const ref_audio_en = (parsed.ref_audio_en || '').trim();
+  const style_en = (parsed.style_en || '').trim();
+  const audio_en = (parsed.audio_en || '').trim();
+  const music_en = (parsed.music_en || 'N/A').trim();
+  const shots_en = Array.isArray(parsed.shots_en) ? parsed.shots_en.map(s => (s||'').trim()) : [];
+  const visRetention = $('b-ref-visual-retention').value;
+  const audRetention = $('b-ref-audio-retention').value;
+
+  let subjectDefs = `<Subject 1> is ${ref_subject_en}, as shown in <Video 1>.\n<Video 1> provides continuity of motion, composition and pacing from the previous clip.`;
+  if(useRefAudio) subjectDefs += `\n<Audio 1> is ${ref_audio_en}, carried over from <Video 1>.`;
+
+  let summary = `[video continuation] Continue directly from <Video 1>, preserving <Subject 1>`;
+  if(useRefAudio) summary += ` and the audio character of <Audio 1>`;
+  summary += `.`;
+  if(style_en) summary += ` ${style_en}`;
+
+  let retention = `<Subject 1> (continues from <Video 1>): ${visRetention} - identity, appearance and motion carried into the new shots.\n<Video 1> (continuity source): ${visRetention} - camera and motion continuity anchor.`;
+  if(useRefAudio) retention += `\n<Audio 1>: ${audRetention} - carried into the new shots' soundscape.`;
+
+  let cursor = 0;
+  const timestamps = [];
+  let detailed = '';
+  shots_en.forEach((text, i) => {
+    timestamps.push(cursor);
+    cursor += durations[i] || 0;
+    detailed += i === 0 ? `[Shot 1] ${text} ` : `[Shot ${i+1}] At ${formatTimestamp(timestamps[i])}, ${text} `;
+  });
+  detailed = detailed.trim();
+
+  const compiled =
+`subject_definitions:
+${subjectDefs}
+
+summary:
+${summary}
+
+retention_analysis:
+${retention}
+
+detailed_description: ${detailed}
+
+overall_soundscape: ${audio_en}
+
+non_diegetic_music: ${music_en}`;
+
+  $('b-out-compiled').value = compiled;
+  bOutputCard.style.display = 'block';
+  wireCopyButtons(bOutputCard);
+
+  // Aggiorna la storia accumulata per mantenere la continuità narrativa nei clip successivi
+  const shotsSummary = shots_en.map((t, i) => `[Shot ${i+1}] ${t}`).join(' ');
+  const clipSummary = `Clip ${storyHistory.length + 1}: ${summary} ${shotsSummary}`;
+  storyHistory.push(clipSummary);
+  $('b-story-so-far').value = storyHistory.join('\n');
+
+  afterRender('b', bOutputCard, parsed, durations);
+}
+
+/* ================= COMFYUI ================= */
+const CF_KEY = 'h3-comfy-v1';
+const cf = { url:'http://127.0.0.1:8188', wf:null, wfText:'', node:'', map:{}, auto:false, seed:true };
+let lastMode = 'a', pollTimer = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cfBase = () => $('cf-url').value.trim().replace(/\/+$/, '');
+function cfSave(){ try{ localStorage.setItem(CF_KEY, JSON.stringify({url:cf.url, wfText:cf.wfText, node:cf.node, map:cf.map, auto:cf.auto, seed:cf.seed})); }catch(e){} }
+function cfMsg(msg, kind){ document.querySelectorAll('.cf-status').forEach(el => setStatus(el, msg, kind)); }
+function cfResult(html){ document.querySelectorAll('.cf-result').forEach(el => el.innerHTML = html); }
+
+function cfShowResult(files, base){
+  if(!files.length){ cfResult(''); return; }
+  cfResult(files.map(f => {
+    const u = `${base}/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || '')}&type=${f.type || 'output'}`;
+    return /\.(mp4|webm)$/i.test(f.filename)
+      ? `<video src="${u}" controls loop></video><a href="${u}" target="_blank">${esc(f.filename)}</a>`
+      : `<a href="${u}" target="_blank">${esc(f.filename)}</a>`;
+  }).join(''));
+}
+function cfProgress(value, max, label){
+  document.querySelectorAll('.cf-progress-wrap').forEach(wrap => {
+    if(value === null){
+      wrap.classList.remove('visible');
+      return;
+    }
+    wrap.classList.add('visible');
+    const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+    wrap.querySelector('.cf-progress-fill').style.width = pct + '%';
+    wrap.querySelector('.cf-progress-label').textContent = label || (pct + '%  (' + value + ' / ' + max + ' step)');
+  });
+}
+
+const CF_SOURCES = [['', '— non toccare —'], ['compiled', 'Compiled prompt'], ['global', 'Global prompt']]
+  .concat([1,2,3,4,5,6,7,8].map(n => ['shot:'+n, 'Segment prompt · Shot '+n]))
+  .concat([1,2,3].flatMap(n => [['sdesc:'+n, 'Subject @ref'+n+' · Describe'], ['scall:'+n, 'Subject @ref'+n+' · Called']]));
+
+function cfGuess(key){
+  const k = key.toLowerCase(), n = (k.match(/(\d+)/) || [])[1];
+  if(/negative/.test(k)) return '';
+  if(/call/.test(k) && n) return 'scall:'+n;
+  if(/desc/.test(k) && n) return 'sdesc:'+n;
+  if(/global/.test(k)) return 'global';
+  if(/segment|shot/.test(k) && n) return 'shot:'+n;
+  if(/compiled|prompt|text/.test(k)) return 'compiled';
+  return '';
+}
+
+function cfSetWorkflow(text){
+  const wf = JSON.parse(text);
+  if(Array.isArray(wf.nodes)) throw new Error('Questo è un workflow in formato UI. In ComfyUI usa "Export (API)".');
+  if(!Object.values(wf).some(n => n && n.class_type)) throw new Error('Nessun nodo trovato: non sembra un workflow in formato API.');
+  cf.wf = wf; cf.wfText = text;
+}
+
+function cfRenderMap(){
+  const wrap = $('cf-map-wrap'), wf = cf.wf;
+  if(!wf){ wrap.style.display = 'none'; return; }
+  const title = id => wf[id]._meta?.title || wf[id].class_type;
+  const ids = Object.keys(wf).filter(id => wf[id] && wf[id].class_type && Object.values(wf[id].inputs || {}).some(v => typeof v === 'string'));
+  $('cf-node').innerHTML = ids.map(id => `<option value="${esc(id)}">#${esc(id)} · ${esc(title(id))}</option>`).join('');
+  if(!ids.includes(cf.node)) cf.node = ids.find(id => wf[id].class_type === 'MiniMaxH3DirectorCS') || ids.find(id => /minimax|h3|director/i.test(wf[id].class_type + ' ' + title(id))) || ids[0] || '';
+  $('cf-node').value = cf.node;
+  cfRenderRows();
+  wrap.style.display = 'block';
+}
+
+function cfRenderRows(){
+  const node = cf.wf[cf.node], rows = $('cf-rows');
+  rows.innerHTML = '';
+  if(node.class_type === 'MiniMaxH3DirectorCS'){
+    rows.innerHTML = '<div class="hint" style="margin:0 0 8px">Nodo Director riconosciuto ✓ — compilo da solo il timeline: global prompt, soundscape, musica, shot (con durate) e soggetti. Il resto del timeline (immagini, video di riferimento, risoluzione) resta come nel tuo workflow.</div>';
+    return;
+  }
+  Object.entries(node.inputs || {}).forEach(([k, v]) => {
+    if(typeof v !== 'string') return;
+    const mk = node.class_type + '.' + k;
+    if(!(mk in cf.map)) cf.map[mk] = cfGuess(k);
+    const row = document.createElement('div');
+    row.className = 'cf-row';
+    row.innerHTML = `<code title="${esc(v.slice(0,200))}">${esc(k)}</code><select>${CF_SOURCES.map(([val, l]) => `<option value="${val}">${l}</option>`).join('')}</select>`;
+    const s = row.querySelector('select');
+    s.value = cf.map[mk];
+    s.onchange = () => { cf.map[mk] = s.value; cfSave(); };
+    rows.appendChild(row);
+  });
+  cfSave();
+}
+
+function cfValue(src){
+  const g = id => { const e = $(id); return e ? e.value.trim() : ''; };
+  if(src === 'compiled') return g(lastMode === 'a' ? 'a-out-compiled' : 'b-out-compiled');
+  if(src === 'global') return g('a-out-global');
+  const m = src.match(/^(shot|sdesc|scall):(\d+)$/);
+  if(!m) return '';
+  const i = m[2] - 1;
+  return g(m[1] === 'shot' ? 'a-out-shot-'+i : m[1] === 'sdesc' ? 'subj-out-desc-'+i : 'subj-out-called-'+i);
+}
+
+function cfFillDirector(node){
+  const d = lastData;
+  if(!d) return 0;
+  let td = {};
+  try{ td = JSON.parse(node.inputs.timeline_data || '{}') || {}; }catch(e){}
+  const p = d.parsed, fps = Number(node.inputs.frame_rate) || 24;
+  td.global_prompt = (p.style_en || '').trim();
+  td.overall_soundscape = (p.audio_en || '').trim();
+  const mu = (p.music_en || '').trim();
+  td.non_diegetic_music = /^n\/a$/i.test(mu) ? '' : mu;
+  const shots = (p.shots_en || []).map(x => (x || '').trim());
+  let cur = 0;
+  const segs = shots.map((t, i) => {
+    const len = Math.max(1, Math.round((d.durations[i] || 2) * fps));
+    const seg = { id:'seg'+i, start:cur, length:len, prompt:t, type:'text', isEndFrame:false };
+    cur += len;
+    return seg;
+  });
+  td.segments = (td.segments || []).filter(x => x.type !== 'text').concat(segs);
+  td.normalStartFrame = 0; td.normalDurationFrames = cur;
+  if(!Array.isArray(td.subjects)) td.subjects = [];
+  const base = { images:[], kind:'person', retention:'fully_preserved', retentionNote:'' };
+  let any = false;
+  [0,1,2].forEach(i => {
+    const de = $('subj-out-desc-'+i), dc = $('subj-out-called-'+i);
+    if(de && de.value.trim()){
+      td.subjects[i] = Object.assign({}, base, td.subjects[i] || {}, { description: de.value.trim(), shortName: dc ? dc.value.trim() : '' });
+      any = true;
+    }
+  });
+  if(!any && d.mode === 'b' && p.ref_subject_en){
+    td.subjects[0] = Object.assign({}, base, td.subjects[0] || {}, { description: p.ref_subject_en.trim() });
+  }
+  Object.assign(node.inputs, {
+    timeline_data: JSON.stringify(td),
+    local_prompts: shots.join(' | '),
+    segment_lengths: segs.map(x => x.length).join(','),
+    start_second: 0, end_second: cur / fps, duration_seconds: cur / fps,
+    start_frame: 0, end_frame: cur, duration_frames: cur
+  });
+  return shots.length;
+}
+
+async function cfSend(){
+  if(!cf.wf || !cf.node){ cfMsg('Carica prima il workflow API e scegli il nodo.', 'err'); return; }
+  const wf = JSON.parse(JSON.stringify(cf.wf));
+  const node = wf[cf.node];
+  let filled = 0;
+  if(node.class_type === 'MiniMaxH3DirectorCS') filled = cfFillDirector(node);
+  else Object.keys(node.inputs).forEach(k => {
+    const src = cf.map[node.class_type + '.' + k];
+    if(!src) return;
+    const v = cfValue(src);
+    if(v){ node.inputs[k] = v; filled++; }
+  });
+  if(!filled){ cfMsg('Niente da inviare: genera prima il prompt con llama-server (e controlla l\'abbinamento se non usi il nodo Director).', 'err'); return; }
+  if(cf.seed) Object.values(wf).forEach(n => Object.keys(n.inputs || {}).forEach(k => {
+    if(/^(noise_)?seed$/.test(k) && typeof n.inputs[k] === 'number') n.inputs[k] = Math.floor(Math.random() * 4294967295);
+  }));
+
+  cfMsg('<span class="roll"></span>invio a ComfyUI…'); cfResult('');
+  try{
+    // Se siamo in modalità REF2VA e ci sono video selezionati, caricali prima
+    const isRef2va = document.querySelector('#panel-b.active') !== null;
+    const hasRefVideos = isRef2va && document.querySelectorAll('.ref-video-card .rvc-file').length > 0
+      && [...document.querySelectorAll('.ref-video-card .rvc-file')].some(i => i.files?.length);
+    if(hasRefVideos){
+      cfMsg('<span class="roll"></span>caricamento video di riferimento…'); cfResult('');
+      const refInfoList = await uploadAllRefVideos();
+      if(refInfoList.length){
+        const directorNodeId = Object.keys(wf).find(id => wf[id].class_type === 'MiniMaxH3DirectorCS');
+        if(directorNodeId) injectRefVideosInTimeline(wf[directorNodeId], refInfoList);
+        cfMsg('<span class="roll"></span>invio a ComfyUI…');
+      }
+    }
+
+    const res = await fetch(cfBase() + '/prompt', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prompt: wf, client_id: 'h3-director-compiler' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){
+      const ne = Object.values(data.node_errors || {}).map(n => (n.errors || []).map(e => e.message).join(', ')).join(' | ');
+      throw new Error((data.error?.message || 'HTTP ' + res.status) + (ne ? ' — ' + ne : ''));
+    }
+    cfPoll(data.prompt_id);
+  }catch(err){
+    console.error(err);
+    cfMsg(String(err.message).includes('Failed to fetch') ? 'ComfyUI non raggiungibile. Controlla URL e che sia avviato con --enable-cors-header "*".' : err.message, 'err');
+  }
+}
+
+let cfWs = null;
+function cfPoll(id){
+  clearInterval(pollTimer);
+  cfProgress(0, 100, 'in attesa…');
+  const t0 = Date.now();
+  const base = cfBase();
+  const wsBase = base.replace(/^http/, 'ws');
+  const clientId = 'h3-director-compiler';
+
+  // Chiudi eventuale WebSocket precedente
+  if(cfWs){ try{ cfWs.close(); }catch(e){} cfWs = null; }
+
+  function elapsed(){ return Math.round((Date.now() - t0) / 1000); }
+
+  function fetchResult(){
+    fetch(base + '/history/' + id)
+      .then(r => r.json())
+      .then(h => {
+        const e = h[id];
+        if(!e){ cfMsg('completato ✓ (' + elapsed() + 's)', 'ok'); cfProgress(null); return; }
+        if(e.status?.status_str === 'error'){ cfMsg('ComfyUI ha segnalato un errore (vedi console di ComfyUI).', 'err'); cfProgress(null); return; }
+        const files = [];
+        Object.values(e.outputs || {}).forEach(o => Object.values(o).forEach(arr => Array.isArray(arr) && arr.forEach(f => f && f.filename && files.push(f))));
+        cfMsg('completato ✓ (' + elapsed() + 's)', 'ok');
+        cfProgress(null);
+        cfShowResult(files, base);
+      })
+      .catch(() => { cfMsg('Completato, ma errore nel recuperare il risultato.', 'err'); cfProgress(null); });
+  }
+
+  try{
+    cfWs = new WebSocket(`${wsBase}/ws?clientId=${clientId}`);
+    cfWs.onopen = () => cfMsg('<span class="roll"></span>in coda…');
+    cfWs.onmessage = (ev) => {
+      let msg;
+      try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+      const type = msg.type;
+      const data = msg.data || {};
+
+      if(type === 'progress'){
+        const v = data.value ?? 0, m = data.max ?? 1;
+        cfMsg('<span class="roll"></span>generazione… ' + elapsed() + 's');
+        cfProgress(v, m);
+      } else if(type === 'executing'){
+        if(data.prompt_id === id && data.node === null){
+          // Job completato
+          cfWs.close(); cfWs = null;
+          fetchResult();
+        } else if(data.node){
+          cfMsg('<span class="roll"></span>nodo ' + data.node + '… ' + elapsed() + 's');
+        }
+      } else if(type === 'execution_error'){
+        if(data.prompt_id === id){
+          cfWs.close(); cfWs = null;
+          cfMsg('Errore ComfyUI nel nodo ' + (data.node_id || '?') + ': ' + (data.exception_message || ''), 'err');
+          cfProgress(null);
+        }
+      } else if(type === 'status'){
+        const q = data.status?.exec_info?.queue_remaining;
+        if(q != null && q > 0) cfMsg('<span class="roll"></span>in coda (' + q + ' prima) … ' + elapsed() + 's');
+      }
+    };
+    cfWs.onerror = () => {
+      // Fallback al polling se WebSocket non disponibile
+      cfWs = null;
+      pollTimer = setInterval(async () => {
+        try{
+          const h = await (await fetch(base + '/history/' + id)).json();
+          const e = h[id];
+          const secs = elapsed();
+          if(!e){ cfMsg('<span class="roll"></span>in coda / generazione in corso… ' + secs + 's'); return; }
+          clearInterval(pollTimer);
+          if(e.status?.status_str === 'error'){ cfMsg('Errore ComfyUI (vedi console).', 'err'); cfProgress(null); return; }
+          const files = [];
+          Object.values(e.outputs || {}).forEach(o => Object.values(o).forEach(arr => Array.isArray(arr) && arr.forEach(f => f && f.filename && files.push(f))));
+          cfMsg('completato ✓ (' + secs + 's)', 'ok');
+          cfProgress(null);
+          cfShowResult(files, base);
+        }catch(err){ clearInterval(pollTimer); cfMsg('Persa la connessione con ComfyUI.', 'err'); cfProgress(null); }
+      }, 2000);
+    };
+    cfWs.onclose = () => { cfWs = null; };
+  }catch(e){
+    // WebSocket non supportato, usa polling
+    cfWs = null;
+  }
+}
+
+async function cfStop(){
+  clearInterval(pollTimer);
+  if(cfWs){ try{ cfWs.close(); }catch(e){} cfWs = null; }
+  cfProgress(null);
+  try{ await fetch(cfBase() + '/interrupt', {method:'POST'}); cfMsg('interrotto.', 'err'); }catch(e){ cfMsg('Impossibile contattare ComfyUI.', 'err'); }
+}
+
+function addCfActions(card){
+  if(card.querySelector('.cf-send')) return;
+  card.insertAdjacentHTML('beforeend', '<div class="actions cf-actions" style="margin:12px 8px 8px"><button class="primary cf-send">Invia a ComfyUI ▶</button><button class="ghost cf-stop">Interrompi</button><span class="status cf-status"></span></div><div class="cf-progress-wrap" style="margin:0 8px 4px"><div class="cf-progress-bar"><div class="cf-progress-fill"></div></div><div class="cf-progress-label"></div></div><div class="cf-result" style="margin:0 8px 8px"></div>');
+}
+let lastData = null;
+function afterRender(mode, card, parsed, durations){
+  lastMode = mode;
+  lastData = { mode, parsed, durations };
+  addCfActions(card);
+  if(cf.auto && cf.wf) cfSend();
+}
+
+document.addEventListener('click', e => {
+  if(e.target.closest('.cf-send')) cfSend();
+  else if(e.target.closest('.cf-stop')) cfStop();
+});
+
+$('cf-test-btn').addEventListener('click', async () => {
+  const st = $('cf-test-status');
+  setStatus(st, '<span class="roll"></span>verifico…');
+  try{
+    const res = await fetch(cfBase() + '/system_stats');
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    setStatus(st, 'Connesso ✓', 'ok');
+    // Aggiorna i player dei video già caricati (URL ComfyUI ora raggiungibile)
+    document.querySelectorAll('.ref-video-card').forEach((card, i) => {
+      const item = refVideoItems[i];
+      if(item?.uploaded && !item.file){
+        const ft = item.uploaded.fileType || 'input';
+        const u = cfBase() + `/view?filename=${encodeURIComponent(item.uploaded.filename)}&subfolder=${encodeURIComponent(item.uploaded.videoFile.includes('/') ? item.uploaded.videoFile.split('/')[0] : '')}&type=${ft}`;
+        card.querySelector('.rvc-preview').src = u;
+      }
+    });
+  }catch(err){
+    setStatus(st, 'Impossibile raggiungere ComfyUI. Controlla che sia avviato con --enable-cors-header "*" e che l\'URL sia corretto.', 'err');
+  }
+});
+
+$('cf-url').addEventListener('input', () => { cf.url = cfBase(); cfSave(); });
+$('cf-seed').addEventListener('change', e => { cf.seed = e.target.checked; cfSave(); });
+$('cf-auto').addEventListener('change', e => { cf.auto = e.target.checked; cfSave(); });
+$('cf-node').addEventListener('change', e => { cf.node = e.target.value; cfRenderRows(); });
+$('cf-file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  try{
+    cfSetWorkflow(await f.text());
+    cfRenderMap();
+    setStatus($('cf-test-status'), 'Workflow caricato ✓', 'ok');
+  }catch(err){ setStatus($('cf-test-status'), err.message, 'err'); }
+});
+
+try{ Object.assign(cf, JSON.parse(localStorage.getItem(CF_KEY) || 'null') || {}); }catch(e){}
+$('cf-url').value = cf.url; $('cf-seed').checked = cf.seed; $('cf-auto').checked = cf.auto;
+if(cf.wfText){ try{ cfSetWorkflow(cf.wfText); cfRenderMap(); }catch(e){} }
+refLoad(); // ripristina lista video di riferimento dall'ultima sessione
+
+</script>
+</body>
+</html>

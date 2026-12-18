@@ -1,0 +1,23 @@
+# Impostazioni personali (il launcher le ricrea da solo al primo avvio)
+launcher_config*.json
+*.log
+
+# Dati dell'utente
+conversazioni/
+workspace/
+romanzi/
+voci/
+
+# Ambienti e file generati
+venv/
+venv_voce/
+__pycache__/
+*.pyc
+Launcher.exe
+*.zip
+
+# Copie vecchie
+*.old*
+*.py0
+*.py1
+old/

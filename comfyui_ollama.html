@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComfyUI · Prompt in italiano</title>
+<style>
+:root{--bg:#eef1ee;--card:#fff;--ink:#1c2420;--mute:#5d6b64;--line:#cfd8d2;--acc:#1f6f5c;--acc-ink:#fff;--warn:#a23b2a}
+@media (prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1d2621;--ink:#e6ede9;--mute:#98a8a0;--line:#33413a;--acc:#4fb89c;--acc-ink:#0d1512;--warn:#e58b78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:760px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:1.5rem;margin:0}
+p.sub{margin:4px 0 0;color:var(--mute)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:10px}
+label{font-size:.85rem;color:var(--mute);display:grid;gap:4px}
+textarea,input,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px;width:100%}
+textarea{min-height:110px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+button{font:inherit;font-weight:600;border:0;border-radius:6px;padding:12px 18px;background:var(--acc);color:var(--acc-ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#log{font-size:.9rem;min-height:1.4em;color:var(--mute);white-space:pre-wrap}
+#log.err{color:var(--warn)}
+details summary{cursor:pointer;font-weight:600}
+details>div{display:grid;gap:10px;margin-top:10px}
+.ck{display:flex;gap:8px;align-items:center}.ck input{width:auto}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Prompt video in italiano per ComfyUI</h1>
+    <p class="sub">Scrivi, premi Traduci, poi Genera video.</p>
+  </header>
+
+  <section>
+    <label>Descrizione del video (italiano)
+      <textarea id="it" placeholder="Es. Un gatto rosso che cammina su un tetto di Venezia al tramonto, camera lenta che lo segue"></textarea>
+    </label>
+    <div class="row">
+      <div style="display:grid;gap:8px">
+        <label>Primo frame (facoltativo)
+          <input type="file" id="ph_first" accept="image/*">
+        </label>
+        <div id="pv_first" style="display:none;gap:10px;align-items:center">
+          <img id="img_first" alt="Anteprima" style="height:72px;border-radius:6px;border:1px solid var(--line)">
+          <button id="rm_first" type="button" style="background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 12px">Rimuovi</button>
+        </div>
+      </div>
+      <div style="display:grid;gap:8px">
+        <label>Ultimo frame (facoltativo)
+          <input type="file" id="ph_last" accept="image/*">
+        </label>
+        <div id="pv_last" style="display:none;gap:10px;align-items:center">
+          <img id="img_last" alt="Anteprima" style="height:72px;border-radius:6px;border:1px solid var(--line)">
+          <button id="rm_last" type="button" style="background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 12px">Rimuovi</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <label class="ck"><input type="checkbox" id="story" checked> Crea storyboard dettagliato</label>
+      <label>Durata del video (secondi)
+        <input type="number" id="dur" value="5" min="2" max="20" step="1">
+      </label>
+    </div>
+    <div class="row">
+      <label>Risoluzione
+        <select id="res">
+          <option value="832x480">480p orizzontale · 832×480</option>
+          <option value="480x832">480p verticale · 480×832</option>
+          <option value="1280x720" selected>720p orizzontale · 1280×720</option>
+          <option value="720x1280">720p verticale · 720×1280</option>
+          <option value="1920x1088">1080p orizzontale · 1920×1088</option>
+          <option value="1088x1920">1080p verticale · 1088×1920</option>
+          <option value="768x768">Quadrato · 768×768</option>
+          <option value="wf">Come nel workflow (non modificare)</option>
+          <option value="custom">Personalizzata…</option>
+        </select>
+      </label>
+      <div id="customres" class="row" style="display:none">
+        <label>Larghezza
+          <input type="number" id="rw" value="1280" min="256" max="4096" step="32">
+        </label>
+        <label>Altezza
+          <input type="number" id="rh" value="720" min="256" max="4096" step="32">
+        </label>
+      </div>
+    </div>
+    <div id="resinfo" style="font-size:.85rem;color:var(--mute)"></div>
+    <button id="tr">Traduci</button>
+    <label>Prompt in inglese (puoi correggerlo)
+      <textarea id="en"></textarea>
+    </label>
+    <button id="send" disabled>Genera video</button>
+    <div id="log" role="status"></div>
+    <progress id="pg" max="100" value="0" hidden style="width:100%"></progress>
+    <video id="vid" controls loop playsinline hidden style="width:100%;border-radius:8px;background:#000"></video>
+    <a id="dl" hidden download="video.mp4" style="color:var(--acc);font-weight:600">Scarica il video</a>
+  </section>
+
+  <details id="set">
+    <summary>Impostazioni (da fare una volta sola)</summary>
+    <div>
+      <label>Workflow ComfyUI in formato API (.json)
+        <input type="file" id="wf" accept=".json">
+      </label>
+      <div id="wfinfo" style="font-size:.85rem;color:var(--mute)">Nessun workflow salvato.</div>
+      <label>Nodo che riceve il prompt
+        <select id="node"><option value="">Carica prima il workflow</option></select>
+      </label>
+      <label>Nodo che riceve la risoluzione
+        <select id="resnode"><option value="auto">Automatico</option></select>
+      </label>
+      <label class="ck"><input type="checkbox" id="rnd" checked> Cambia il seed a ogni video</label>
+      <div class="row">
+        <label>Indirizzo ComfyUI
+          <input id="comfy" value="http://127.0.0.1:8188">
+        </label>
+        <label>Indirizzo Ollama
+          <input id="ol" value="http://127.0.0.1:7862/ollama-api">
+        </label>
+      </div>
+      <label>Modello Ollama (vuoto = il primo installato)
+        <input id="model" placeholder="es. qwen2.5:7b">
+      </label>
+    </div>
+  </details>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let workflow = null;
+
+function log(msg, err){ const l=$('log'); l.textContent=msg; l.className=err?'err':''; }
+function store(k,v){ try{ localStorage.setItem('cu_'+k,v) }catch(e){} }
+function load(k){ try{ return localStorage.getItem('cu_'+k) }catch(e){ return null } }
+function refreshSend(){ $('send').disabled = !(workflow && $('en').value.trim()); }
+
+/* Impostazioni salvate */
+for(const k of ['comfy','ol','model']){
+  const v=load(k); if(v!==null) $(k).value=v;
+  $(k).addEventListener('change',()=>store(k,$(k).value));
+}
+$('rnd').checked = load('rnd')!=='0';
+$('rnd').onchange=()=>store('rnd',$('rnd').checked?'1':'0');
+$('story').checked = load('story')!=='0';
+$('story').onchange=()=>store('story',$('story').checked?'1':'0');
+if(load('dur')) $('dur').value=load('dur');
+$('dur').onchange=()=>store('dur',$('dur').value);
+$('node').onchange=()=>store('node',$('node').value);
+
+/* Risoluzione: preset, valori personalizzati, nodo del workflow */
+const snap=v=>Math.max(256,Math.round((parseInt(v)||0)/32)*32);   // multipli di 32: vanno bene per LTX, Wan, Hunyuan
+function resValues(){
+  const v=$('res').value;
+  if(v==='wf') return null;
+  if(v==='custom') return [snap($('rw').value),snap($('rh').value)];
+  return v.split('x').map(Number);
+}
+function refreshRes(){
+  $('customres').style.display=$('res').value==='custom'?'grid':'none';
+  const r=resValues();
+  $('resinfo').textContent=r?('Verrà usata '+r[0]+'×'+r[1]+' ('+(r[0]*r[1]/1e6).toFixed(2)+' Mpixel). Più alta = più VRAM e più tempo.'):'Uso la risoluzione impostata nel workflow.';
+}
+if(load('res')) $('res').value=load('res');
+if($('res').value==='') $('res').value='1280x720';
+if(load('rw')) $('rw').value=load('rw');
+if(load('rh')) $('rh').value=load('rh');
+for(const k of ['res','rw','rh']) $(k).addEventListener('change',()=>{ store(k,$(k).value); refreshRes(); });
+$('resnode').onchange=()=>store('resnode',$('resnode').value);
+refreshRes();
+// nodi che hanno larghezza e altezza numeriche (oppure due primitive intitolate width/height)
+function resCandidates(wf){
+  const out=[];
+  for(const [id,n] of Object.entries(wf)){
+    const i=n.inputs||{};
+    if(typeof i.width==='number' && typeof i.height==='number')
+      out.push({id,kind:'wh',label:`${id} · ${n._meta?.title||n.class_type} (${i.width}×${i.height})`,score:/latent|empty/i.test(n.class_type)?2:(/i2v|video/i.test(n.class_type)?1:0)});
+  }
+  const pw=Object.entries(wf).find(([,n])=>/^\s*(width|larghezza)\s*$/i.test(n._meta?.title||'')&&typeof n.inputs?.value==='number');
+  const ph=Object.entries(wf).find(([,n])=>/^\s*(height|altezza)\s*$/i.test(n._meta?.title||'')&&typeof n.inputs?.value==='number');
+  if(pw&&ph) out.unshift({id:pw[0]+','+ph[0],kind:'prim',label:`primitive «${pw[1]._meta.title}» e «${ph[1]._meta.title}»`,score:9});
+  return out.sort((a,b)=>b.score-a.score);
+}
+function fillResNodes(wf){
+  const sel=$('resnode'); sel.innerHTML='<option value="auto">Automatico</option>';
+  const c=resCandidates(wf);
+  for(const x of c){ const o=document.createElement('option'); o.value=x.id; o.textContent=x.label; sel.appendChild(o); }
+  const saved=load('resnode'); if(saved&&[...sel.options].some(o=>o.value===saved)) sel.value=saved;
+}
+function applyRes(wf){
+  const r=resValues(); if(!r) return 'wf';
+  const c=resCandidates(wf), pick=$('resnode').value;
+  const t=pick==='auto'?c[0]:c.find(x=>x.id===pick);
+  if(!t) return null;
+  if(t.kind==='prim'){ const [a,b]=t.id.split(','); wf[a].inputs.value=r[0]; wf[b].inputs.value=r[1]; }
+  else{ wf[t.id].inputs.width=r[0]; wf[t.id].inputs.height=r[1]; }
+  return r;
+}
+$('en').addEventListener('input',refreshSend);
+
+/* Workflow: lettura, elenco nodi, scelta automatica */
+function setWorkflow(wf){
+  if(wf.nodes) throw new Error('Questo è un workflow normale. In ComfyUI usa «Save (API Format)».');
+  const sel=$('node'); sel.innerHTML=''; let best=null, bestLen=-1;
+  for(const [id,n] of Object.entries(wf)){
+    for(const f of ['text','prompt']){
+      if(n.inputs && typeof n.inputs[f]==='string'){
+        const o=document.createElement('option'); o.value=id+'|'+f;
+        o.textContent=`${id} · ${n._meta?.title||n.class_type} (${f}): ${n.inputs[f].slice(0,40).replace(/\n/g,' ')}`;
+        sel.appendChild(o);
+        const score=n.inputs[f].length+(f==='prompt'?100000:0); // preferisco il campo "prompt" e il testo più lungo
+        if(score>bestLen){bestLen=score;best=o.value}
+      }
+    }
+  }
+  if(!sel.options.length) throw new Error('Nessun nodo con campo «text» o «prompt» trovato.');
+  const saved=load('node');
+  sel.value=[...sel.options].some(o=>o.value===saved)?saved:best;
+  store('node',sel.value);
+  workflow=wf; fillResNodes(wf); refreshRes(); refreshSend();
+}
+$('wf').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const txt=await f.text(); setWorkflow(JSON.parse(txt));
+    store('wf',txt); store('wfname',f.name);
+    $('wfinfo').textContent='Workflow salvato: '+f.name; log('Workflow caricato e salvato per le prossime volte.');
+  }catch(err){ log(err.message,true); }
+};
+try{
+  const txt=load('wf');
+  if(txt){ setWorkflow(JSON.parse(txt)); $('wfinfo').textContent='Workflow salvato: '+(load('wfname')||''); }
+  else $('set').open=true;
+}catch(e){ $('set').open=true; }
+
+/* Foto facoltative: primo e ultimo frame */
+function photoFile(r){ return $('ph_'+r).files[0]||null; }
+for(const r of ['first','last']){
+  $('ph_'+r).onchange=()=>{
+    const f=photoFile(r);
+    if(f){ $('img_'+r).src=URL.createObjectURL(f); $('pv_'+r).style.display='flex'; }
+    else $('pv_'+r).style.display='none';
+  };
+  $('rm_'+r).onclick=()=>{ $('ph_'+r).value=''; $('pv_'+r).style.display='none'; };
+}
+// dice se un nodo LoadImage alimenta il primo o l'ultimo frame
+function roleOf(wf,id){
+  for(const n of Object.values(wf))
+    for(const [k,v] of Object.entries(n.inputs||{}))
+      if(Array.isArray(v) && String(v[0])===id){
+        if(/last|end/i.test(k)) return 'last';
+        if(/first|start/i.test(k)) return 'first';
+      }
+  return /last|ultim|end|fine/i.test(wf[id]._meta?.title||'') ? 'last' : 'first';
+}
+async function uploadPhoto(file,base){
+  const ext=(file.name.match(/\.\w+$/)||['.png'])[0];
+  const fd=new FormData();
+  fd.append('image',new File([file],'pagina_'+Date.now()+ext,{type:file.type}));
+  fd.append('type','input'); fd.append('overwrite','true');
+  const up=await fetch(base+'/upload/image',{method:'POST',body:fd});
+  if(!up.ok) throw new Error('Caricamento foto non riuscito ('+up.status+')');
+  return (await up.json()).name;
+}
+
+/* Traduzione con Ollama */
+function systemPrompt(){
+  if(!$('story').checked)
+    return 'You translate Italian video descriptions into vivid, concise English prompts for an AI video generator. Output only the English prompt, no quotes, no comments.';
+  const d=Math.max(2,parseFloat($('dur').value)||5);
+  return [
+    'You write prompts for an AI video generator. The user describes a video in Italian. Write ONE English prompt as plain text (no markdown, no quotes, no comments) in exactly this structure:',
+    '1. A first paragraph with the visual style: look, lens, depth of field, grain, lighting, colour grading, mood, tailored to the scene (default: realistic live-action cinematic).',
+    '2. "Scene overview:" a short paragraph with setting, subject, action and mood.',
+    '3. "Storyboard (each shot a separate scene, cuts landing on the beats):" followed by 3 to 5 lines formatted "[Xs-Ys] Shot N: ..." that together cover the full '+d+' seconds. Each shot states camera angle, what the subject does and the environment. Adjacent shots may overlap by 0.5s.',
+    '4. "Camera:" one line on angles, cuts and movement.',
+    '5. "Audio:" one line on sounds, ambience and music.',
+    '6. A final line starting with "No text, subtitles, logos or watermarks of any kind," followed by what to avoid for this style.',
+    (photoFile('first')&&photoFile('last') ? 'The user supplied two photos: the first is the opening frame and the second is the closing frame. Describe a natural progression that starts at the first image and ends on the second, so the shots form a clear sequence in time.'
+      : photoFile('first') ? 'The video starts from a photo supplied by the user as its first frame. Describe how the scene moves and the camera evolves starting from that image, and do not invent a different setting.'
+      : photoFile('last') ? 'The video must end on a photo supplied by the user as its last frame. Build the shots so the final one arrives at that image.' : ''),
+    'Stay faithful to the Italian description: do not contradict it or add main characters it does not imply. If the user asks for another style (animation, vintage, etc.), follow it and adapt the first and last paragraphs. Output only the prompt.'
+  ].filter(Boolean).join('\n\n');
+}
+async function translate(text){
+  const base=$('ol').value.replace(/\/$/,'');
+  let model=$('model').value.trim();
+  if(!model){
+    const m=await (await fetch(base+'/v1/models')).json();
+    model=m.data?.[0]?.id; if(!model) throw new Error('Nessun modello trovato in Ollama (usa «ollama pull nome-modello»)');
+  }
+  const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      model, stream:false,
+      temperature:$('story').checked?0.7:0.3,
+      messages:[
+        {role:'system',content:systemPrompt()},
+        {role:'user',content:text}]})});
+  const j=await r.json();
+  if(!r.ok) throw new Error(j.error?.message||j.error||('Errore '+r.status));
+  return (j.choices[0].message.content||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+}
+$('tr').onclick=async()=>{
+  const t=$('it').value.trim(); if(!t){log('Scrivi prima una descrizione.',true);return}
+  $('tr').disabled=true; $('send').disabled=true; log('Traduzione in corso…');
+  try{ $('en').value=await translate(t); log('Traduzione pronta. Premi «Genera video».'); }
+  catch(e){ log('Traduzione non riuscita: '+e.message+'\nControlla che Ollama sia attivo e raggiungibile all\'indirizzo impostato (se vedi «Failed to fetch» è un problema di CORS).',true); }
+  $('tr').disabled=false; refreshSend();
+};
+
+/* Avanzamento e ricezione del video */
+const clientId=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2));
+let ws=null, curId=null;
+function openWS(){
+  try{
+    if(ws && ws.readyState<=1) return;
+    ws=new WebSocket($('comfy').value.replace(/^http/,'ws').replace(/\/$/,'')+'/ws?clientId='+clientId);
+    ws.onmessage=ev=>{
+      if(typeof ev.data!=='string') return;
+      const m=JSON.parse(ev.data);
+      if(m.type==='progress' && (!m.data.prompt_id||m.data.prompt_id===curId)){
+        $('pg').hidden=false; $('pg').max=m.data.max; $('pg').value=m.data.value;
+        $('log').dataset.step=`Passo ${m.data.value}/${m.data.max}`;
+      }
+    };
+  }catch(e){}
+}
+function findVideo(outputs){
+  for(const o of Object.values(outputs||{}))
+    for(const arr of Object.values(o))
+      if(Array.isArray(arr))
+        for(const it of arr)
+          if(it&&it.filename&&/\.(mp4|webm|mov|mkv)$/i.test(it.filename)) return it;
+  return null;
+}
+async function watch(id){
+  curId=id; openWS(); const t0=Date.now(); const base=$('comfy').value.replace(/\/$/,'');
+  $('vid').hidden=true; $('dl').hidden=true; $('pg').value=0;
+  while(true){
+    const sec=Math.round((Date.now()-t0)/1000);
+    log('Generazione in corso… '+sec+' s'+($('log').dataset.step?' · '+$('log').dataset.step:''));
+    try{
+      const h=(await (await fetch(base+'/history/'+id)).json())[id];
+      if(h && h.status?.status_str==='error') throw new Error('ComfyUI ha segnalato un errore: guarda la sua console.');
+      if(h && h.outputs && Object.keys(h.outputs).length){
+        const v=findVideo(h.outputs);
+        if(!v) throw new Error('Generazione finita ma nessun video trovato nei risultati.');
+        const url=`${base}/view?filename=${encodeURIComponent(v.filename)}&subfolder=${encodeURIComponent(v.subfolder||'')}&type=${v.type||'output'}`;
+        let src=url;
+        try{ src=URL.createObjectURL(await (await fetch(url)).blob()); }catch(e){}
+        $('vid').src=src; $('vid').hidden=false; $('vid').play().catch(()=>{});
+        $('dl').href=src; $('dl').download=v.filename; $('dl').hidden=false;
+        $('pg').hidden=true; log('Video pronto ('+Math.round((Date.now()-t0)/1000)+' s).'); return;
+      }
+    }catch(e){
+      if(e.message.startsWith('ComfyUI')||e.message.startsWith('Generazione')){ $('pg').hidden=true; log(e.message,true); return; }
+    }
+    await new Promise(r=>setTimeout(r,2000));
+  }
+}
+
+/* Invio a ComfyUI */
+$('send').onclick=async()=>{
+  const en=$('en').value.trim(); if(!en||!workflow) return;
+  const wf=structuredClone(workflow);
+  const [nid,field]=$('node').value.split('|'); wf[nid].inputs[field]=en;
+  if($('rnd').checked){
+    for(const n of Object.values(wf))
+      for(const k of ['seed','noise_seed'])
+        if(n.inputs && typeof n.inputs[k]==='number') n.inputs[k]=Math.floor(Math.random()*2**50);
+  }
+  const rr=applyRes(wf);
+  const dn=Object.values(wf).find(n=>/duration/i.test(n._meta?.title||'') && typeof n.inputs?.value==='number');
+  if(dn) dn.inputs.value=parseFloat($('dur').value)||5;
+  $('send').disabled=true; log('Invio a ComfyUI…'+(rr===null?'\nAttenzione: nel workflow non trovo un nodo con larghezza e altezza, uso la risoluzione del workflow.':''));
+  try{
+    const base=$('comfy').value.replace(/\/$/,'');
+    const loadIds=Object.entries(wf).filter(([,n])=>n.class_type==='LoadImage').map(([id])=>id);
+    const roles={first:[],last:[]};
+    loadIds.forEach(id=>roles[roleOf(wf,id)].push(id));   // assegno i ruoli prima di modificare
+    for(const r of ['first','last']){
+      const f=photoFile(r), ids=roles[r];
+      if(f){
+        if(!ids.length) throw new Error('Nel workflow non c\'è un nodo «Load Image» collegato a '+(r==='first'?'first_frame':'last_frame')+'. Aggiungilo in ComfyUI e riesporta il file API.');
+        log('Caricamento della foto ('+(r==='first'?'primo':'ultimo')+' frame)…');
+        wf[ids[0]].inputs.image=await uploadPhoto(f,base);
+      }else{
+        // senza foto: scollego e tolgo il nodo immagine
+        for(const n of Object.values(wf))
+          for(const [k,v] of Object.entries(n.inputs||{}))
+            if(Array.isArray(v) && ids.includes(String(v[0]))) delete n.inputs[k];
+        ids.forEach(id=>delete wf[id]);
+      }
+    }
+    log('Invio a ComfyUI…');
+    const r=await fetch(base+'/prompt',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:wf,client_id:clientId})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error?.message||('Errore '+r.status));
+    await watch(j.prompt_id);
+  }catch(e){
+    log('Invio non riuscito: '+e.message+'\nSe vedi «Failed to fetch», avvia ComfyUI con --enable-cors-header "*".',true);
+  }
+  refreshSend();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+gradio>=5
+openai>=1.0
+faster-whisper
+fastembed
+kokoro-onnx
+pypdf
+python-docx
+ddgs
+trafilatura
+pyflakes
+numpy
