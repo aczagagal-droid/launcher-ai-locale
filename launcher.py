@@ -480,7 +480,7 @@ class Launcher(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Launcher modelli locali")
-        self.geometry(f"1240x{min(935, self.winfo_screenheight() - 110)}")
+        self.geometry(f"1240x{min(970, self.winfo_screenheight() - 110)}")
         self.minsize(1000, 760)
         self.configure(bg=COL["sfondo"])
 
@@ -696,7 +696,7 @@ class Launcher(tk.Tk):
         self.cb_profile.bind("<<ComboboxSelected>>", lambda e: self.apply_profile())
         ttk.Label(rb, textvariable=self.v_profinfo, style="CardMuted.TLabel", wraplength=330, justify="left").grid(
             row=51, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        ttk.Label(rb, text="Più contesto = documenti più lunghi, ma più memoria e lentezza.",
+        ttk.Label(rb, text="Più contesto = più memoria e più lentezza.",
                   style="CardMuted.TLabel", wraplength=330, justify="left").grid(
             row=52, column=0, columnspan=2, sticky="w")
 
@@ -1957,14 +1957,21 @@ class Launcher(tk.Tk):
     # ---- memoria delle schede video nella testata
     def update_gpu(self):
         def work():
-            rows = gpu_utils.gpu_memory()
-            self.ui_q.put(lambda: self._show_gpu(rows))
+            rows, pc = gpu_utils.gpu_memory(), gpu_utils.pc_load()
+            self.ui_q.put(lambda: self._show_gpu(rows, pc))
 
         threading.Thread(target=work, daemon=True).start()
         self.after(2000, self.update_gpu)
 
-    def _show_gpu(self, rows):
-        self.testata.mostra(rows)
+    def _show_gpu(self, rows, pc=None):
+        """Strumenti della testata: memoria di ogni scheda video, carico del processore, RAM del PC."""
+        strumenti = [(f"GPU {i}  ·  {nome.replace('NVIDIA GeForce ', '')}", usata / totale if totale else 0.0,
+                      f"{usata / 1024:.1f} / {totale / 1024:.0f} GB") for i, nome, usata, totale in rows]
+        if pc:
+            cpu, usata, totale = pc
+            strumenti += [("CPU  ·  Carico", cpu / 100, f"{cpu:.0f} %"),
+                          ("RAM  ·  Memoria del PC", usata / totale, f"{usata / 1024:.1f} / {totale / 1024:.0f} GB")]
+        self.testata.mostra(strumenti)
 
     # ---- log e stato
     def read_output(self, proc, prefix):

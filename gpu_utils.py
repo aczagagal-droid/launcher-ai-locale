@@ -28,6 +28,17 @@ def gpu_memory():
         return []
 
 
+def pc_load():
+    """(carico del processore in %, RAM usata in MB, RAM totale in MB) oppure None se manca psutil."""
+    try:
+        import psutil
+        ram = psutil.virtual_memory()
+        # misura su mezzo secondo: senza intervallo psutil dà 0, perché ogni lettura avviene in un thread nuovo
+        return psutil.cpu_percent(0.5), (ram.total - ram.available) / 1048576, ram.total / 1048576
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def gpu_summary():
     rows = gpu_memory()
     if not rows:

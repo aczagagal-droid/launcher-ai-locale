@@ -116,59 +116,73 @@ def barra_scura(finestra) -> None:
 
 
 class Strumento:
-    """Indicatore analogico a profilo ribassato: scala bianca 0-100 leggermente curva, custodia nera con vetro in
-    plexiglas, indice rosso che scende dall'alto. Disegnato al triplo e rimpicciolito, così i bordi sono lisci."""
+    """Indicatore da pannello a profilo ribassato: cornice nera, vetro, fascia dei numeri in rilievo, tacche, banda
+    verde/gialla/rossa e lancetta rossa sottile. Scala 0-100 %. Disegnato al triplo e rimpicciolito: bordi lisci."""
     K = 3
+    BANDA = ((0, 70, "#12a046"), (70, 85, "#f7dc1c"), (85, 100, "#e8391c"))
 
     def __init__(self, w, h):
         self.w, self.h = w, h
         k = self.K
         W, H = w * k, h * k
-        self.x0, self.x1 = 30 * k, W - 34 * k          # estremi della scala (0 e 100)
-        self.cima, self.fondo = 13 * k, H - 11 * k     # bordi del quadrante
+        self.v0, self.v1 = 12 * k, W - 12 * k          # finestra di vetro
+        self.f0, self.f1 = 18 * k, W - 18 * k          # quadrante bianco
+        self.x0, self.x1 = 40 * k, W - 40 * k          # estremi della scala (0 e 100)
         base = Image.new("RGB", (W, H), COL["testata"])
         d = ImageDraw.Draw(base)
-        # custodia: plexiglas trasparente sul bordo, cornice nera dentro
-        d.rounded_rectangle((0, 0, W - 1, H - 1), 5 * k, fill="#0a0a0c", outline="#8fa3b0", width=k)
-        d.rounded_rectangle((3 * k, 3 * k, W - 1 - 3 * k, H - 1 - 3 * k), 3 * k, outline="#34424c", width=k)
-        d.line((5 * k, 2 * k, W - 5 * k, 2 * k), fill="#d5e2ea", width=k)
-        # quadrante bianco, bombato: i bordi sopra e sotto sono archi
-        fx0, fx1 = 11 * k, W - 11 * k
-        passi = range(0, 41)
-        sopra = [(fx0 + (fx1 - fx0) * i / 40, self.cima + self._arco(i / 40)) for i in passi]
-        sotto = [(x, self.fondo - 4 * k + self._arco(i / 40)) for i, (x, _) in zip(passi, sopra)]
-        d.polygon(sopra + sotto[::-1], fill="#f4f3ee")
-        # ombra ai lati (il quadrante è un cilindro) e sotto la cornice
+        d.rounded_rectangle((0, 0, W - 1, H - 1), 3 * k, fill="#0b0b0d", outline="#2e2e33", width=k)
+        # finestra: interno scuro con riflessi, filo chiaro del plexiglas
+        d.polygon(self._fascia(7 * k, H - 9 * k, self.v0, self.v1), fill="#1d1d20")
+        for a, b, col in ((0.03, 0.26, "#2b3036"), (0.62, 0.65, "#4a4a4c"), (0.72, 0.86, "#2a2a33")):
+            xa, xb = (self.v0 + (self.v1 - self.v0) * q for q in (a, b))
+            d.rectangle((xa, 8 * k, xb, 20 * k), fill=col)
+        y1, y2, y3 = 17 * k, 33 * k, H - 13 * k        # inizio fascia numeri, gradino, fondo del quadrante
+        self.y_num, self.y_gradino = (y1 + y2) / 2, y2
+        d.polygon(self._fascia(y1, y3, self.f0, self.f1), fill="#f6f6f4")
+        d.polygon(self._fascia(y1, y2, self.f0 + 6 * k, self.f1 - 6 * k), fill="#dfe3e4")
+        self._curva(d, y1, self.f0, self.f1, "#ffffff", k)
+        self._curva(d, y2, self.f0 + 6 * k, self.f1 - 6 * k, "#8d9294", k)
+        self._curva(d, y2 + k, self.f0 + 6 * k, self.f1 - 6 * k, "#c4c8c9", k)
+        # banda colorata
+        bb = y3 - 2 * k
+        ba = bb - 7 * k
+        for a, b, col in self.BANDA:
+            d.polygon(self._fascia(ba, bb, self._x(a / 100), self._x(b / 100)), fill=col)
+        # tacche: fini ogni 2, medie ogni 10, forti ogni 20
+        for v in range(0, 101, 2):
+            x = self._x(v / 100)
+            s2, alto = (0.7 * k, 0) if v % 20 == 0 else (0.45 * k, 0) if v % 10 == 0 else (0.2 * k, 3 * k)
+            dy = self._arco(x)
+            d.rectangle((x - s2, y2 + 2 * k + dy, x + s2, ba - alto + dy), fill="#1a1a1a" if v % 10 == 0 else "#77797a")
+        car = self._carattere(13 * k)
+        for v in range(0, 101, 20):
+            x = self._x(v / 100)
+            d.text((x, self.y_num + self._arco(x)), str(v), font=car, fill="#2a2c2d", anchor="mm")
+        x = self._x(0.5)
+        d.text((x, self.y_num + self._arco(x)), "%", font=self._carattere(11 * k), fill="#4a4d4e", anchor="mm")
+        # ombra ai lati del quadrante
         ombra = Image.new("L", (W, H), 0)
         o = ImageDraw.Draw(ombra)
-        for x in range(fx0, fx1):
-            t = abs(2 * (x - fx0) / (fx1 - fx0) - 1)
-            o.line((x, 0, x, H), fill=int(95 * max(0.0, t - 0.55) ** 2 / 0.2))
-        for y in range(self.cima, self.cima + 9 * k):
-            o.line((0, y, W, y), fill=int(120 * (1 - (y - self.cima) / (9 * k))))
-        maschera = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(maschera).polygon(sopra + sotto[::-1], fill=255)
-        base.paste(Image.composite(Image.new("RGB", (W, H), "#1c1a16"), base, ombra), (0, 0), maschera)
+        for x in range(self.f0, self.f1):
+            t = abs(2 * (x - self.f0) / (self.f1 - self.f0) - 1)
+            o.line((x, y1, x, y3 + 4 * k), fill=int(70 * max(0.0, t - 0.8) / 0.2))
+        base.paste("#000000", (0, 0), ombra)
         d = ImageDraw.Draw(base)
-        # tacche ogni 5, più lunghe e spesse ogni 20
-        car = self._carattere(15 * k)
-        self.y_tacche = self.cima + 14 * k
-        self.y_numeri = self.fondo - 17 * k
-        for v in range(0, 101, 5):
-            x, dy = self._x(v / 100), self._arco(self._u(v / 100))
-            grande = v % 20 == 0
-            alto = self.y_tacche + dy + (0 if grande else 2 * k)
-            basso = self.y_numeri - 11 * k + dy - (0 if grande else 3 * k)
-            s2 = (1.1 if grande else 0.55) * k
-            d.rectangle((x - s2, alto, x + s2, basso), fill="#161513")
-            if grande:
-                d.text((x, self.y_numeri + dy), str(v), font=car, fill="#161513", anchor="mm")
+        bordo = self._fascia(7 * k, H - 9 * k, self.v0, self.v1)
+        d.line(bordo + bordo[:1], fill="#8b8b84", width=k)
         self.base = base
-        # riflesso del vetro, sopra a tutto (anche all'indice)
-        self.vetro = Image.new("L", (W, H), 0)
-        v = ImageDraw.Draw(self.vetro)
-        v.polygon([(4 * k, 4 * k), (W - 4 * k, 4 * k), (W - 4 * k, 12 * k), (W * 0.45, 19 * k), (4 * k, 34 * k)], fill=34)
+        self.vetro = Image.new("L", (W, H), 0)         # riflesso, sopra anche alla lancetta
+        ImageDraw.Draw(self.vetro).polygon(
+            [(self.v0, 8 * k), (W * 0.62, 8 * k), (W * 0.5, 22 * k), (self.v0, 30 * k)], fill=26)
         self.vetro = self.vetro.filter(ImageFilter.GaussianBlur(k))
+
+    def _fascia(self, alto, basso, xa, xb):
+        """Striscia con i bordi curvi, da xa a xb."""
+        xs = [xa + (xb - xa) * i / 30 for i in range(31)]
+        return [(x, alto + self._arco(x)) for x in xs] + [(x, basso + self._arco(x)) for x in reversed(xs)]
+
+    def _curva(self, d, y, xa, xb, colore, spessore):
+        d.line(self._fascia(y, y, xa, xb)[:31], fill=colore, width=spessore)
 
     @staticmethod
     def _carattere(px):
@@ -182,50 +196,39 @@ class Strumento:
                 continue
         return ImageFont.load_default(px)
 
-    def _arco(self, u):
-        """Curvatura del quadrante: al centro scende di 4 punti. u = posizione orizzontale da 0 a 1."""
-        return 4 * self.K * (1 - (2 * u - 1) ** 2)
+    def _arco(self, x):
+        """Curvatura del quadrante: al centro scende di 3 punti."""
+        u = 2 * x / (self.w * self.K) - 1
+        return 3 * self.K * (1 - u * u)
 
     def _x(self, livello):
         return self.x0 + (self.x1 - self.x0) * livello
 
-    def _u(self, livello):
-        fx0, fx1 = 11 * self.K, (self.w - 11) * self.K
-        return (self._x(livello) - fx0) / (fx1 - fx0)
-
     def immagine(self, livello):
         k = self.K
-        livello = max(0.0, min(1.0, livello))
         im = self.base.copy()
-        x, dy = self._x(livello), self._arco(self._u(livello))
-        punta = self.y_tacche + dy + 13 * k
-        alto = self.y_tacche + dy - 6 * k
-        forma = [(x - 6.5 * k, alto), (x + 6.5 * k, alto), (x, punta)]
-        # ombra dell'indice sul quadrante
+        x = self._x(max(0.0, min(1.0, livello)))
+        dy = self._arco(x)
+        alto, basso = 10 * k + dy, self.y_gradino + 7 * k + dy
         om = Image.new("L", im.size, 0)
-        o = ImageDraw.Draw(om)
-        o.polygon([(a + 3 * k, b + 3 * k) for a, b in forma], fill=90)
-        o.line((x + 3 * k, punta, x + 3 * k, self.y_numeri - 11 * k + dy), fill=50, width=k)
-        im.paste("#000000", (0, 0), om.filter(ImageFilter.GaussianBlur(1.5 * k)))
+        ImageDraw.Draw(om).line((x + 2.5 * k, alto + 8 * k, x + 2.5 * k, basso + k), fill=110, width=2 * k)
+        im.paste("#000000", (0, 0), om.filter(ImageFilter.GaussianBlur(k)))
         d = ImageDraw.Draw(im)
-        d.line((x, 5 * k, x, alto), fill="#c8201a", width=2 * k)
-        d.polygon(forma, fill="#d8261d")
-        d.polygon([forma[0], (x, alto), (x, punta)], fill="#ee4436")       # faccia illuminata
-        d.line((x, punta - k, x, self.y_numeri - 10 * k + dy), fill="#d8261d", width=k)
-        r, py = 2.8 * k, self.fondo - 7.5 * k + dy                          # punto rosso sotto i numeri
-        d.ellipse((x - r, py - r, x + r, py + r), fill="#d8261d")
+        d.rectangle((x - 1.1 * k, alto, x + 1.1 * k, basso), fill="#c4122a")
+        d.rectangle((x - 1.1 * k, alto, x - 0.4 * k, basso), fill="#ea3a4c")
         im.paste("#ffffff", (0, 0), self.vetro)
         return ImageTk.PhotoImage(im.reduce(k))
 
 
 class Testata(tk.Canvas):
-    """Frontale dell'amplificatore: marchio, spia e uno strumento analogico per la memoria di ogni scheda video."""
-    ALTO, LARGO_MAX = 98, 520
+    """Frontale dell'amplificatore: marchio, spia e gli strumenti (schede video, processore, RAM)."""
+    ALTO, LARGO_MAX = 68, 520
+    RIGA = ALTO + 25       # strumento più la scritta sopra
     SPIA = {"spento": "#5a1a12", "attesa": "#f2a93b", "pronto": "#58e08a", "errore": "#ff4030"}
 
     def __init__(self, parent):
-        super().__init__(parent, height=self._altezza(2), bg=COL["sfondo"], highlightthickness=0)
-        self.righe = []        # [(nome, usata_MB, totale_MB)]
+        super().__init__(parent, height=self._altezza(4), bg=COL["sfondo"], highlightthickness=0)
+        self.righe = []        # [(nome, livello da 0 a 1, testo)]
         self.livelli = []      # posizione dell'indice di ogni strumento, da 0 a 1
         self.velocita = []
         self.strumento = None  # tutti uguali: se ne disegna uno solo
@@ -237,21 +240,20 @@ class Testata(tk.Canvas):
         self._batti()
 
     def _altezza(self, n):
-        return 20 + (self.ALTO + 36) * max(1, (n + 1) // 2)   # due strumenti per riga
+        return 30 + self.RIGA * max(1, (n + 1) // 2)   # due strumenti per riga
 
     # ---- dati
-    def mostra(self, rows):
-        """rows = risultato di gpu_utils.gpu_memory()."""
-        prima = [(r[0], r[2]) for r in self.righe]
-        self.righe = [(f"GPU {i}  ·  {nome.replace('NVIDIA GeForce ', '')}", usata, totale)
-                      for i, nome, usata, totale in rows]
-        if prima != [(r[0], r[2]) for r in self.righe]:
+    def mostra(self, righe):
+        """righe = [(nome, livello da 0 a 1, testo del valore)], uno strumento per riga."""
+        prima = [r[0] for r in self.righe]
+        self.righe = list(righe)
+        if prima != [r[0] for r in self.righe]:
             self.livelli = [0.0] * len(self.righe)
             self.velocita = [0.0] * len(self.righe)
             self.configure(height=self._altezza(len(self.righe)))
             self.disegna()
         for riga, item in zip(self.righe, self.valori):
-            self.itemconfigure(item, text=self._testo(riga))
+            self.itemconfigure(item, text=riga[2])
         if self._anim is None:
             self._muovi()
 
@@ -264,8 +266,8 @@ class Testata(tk.Canvas):
         """L'indice ha l'inerzia di quelli veri: parte piano e si ferma dolcemente sul valore."""
         self._anim = None
         fermo = True
-        for i, (_, usata, totale) in enumerate(self.righe):
-            meta = min(1.0, usata / totale) if totale else 0.0
+        for i, (_, livello, _) in enumerate(self.righe):
+            meta = max(0.0, min(1.0, livello))
             if abs(meta - self.livelli[i]) < 0.001 and abs(self.velocita[i]) < 0.001:
                 if self.livelli[i] == meta:
                     continue
@@ -282,10 +284,6 @@ class Testata(tk.Canvas):
         if i < len(self.quadranti) and self.strumento:
             self.foto[i] = self.strumento.immagine(self.livelli[i])
             self.itemconfigure(self.quadranti[i], image=self.foto[i])
-
-    @staticmethod
-    def _testo(riga):
-        return f"{riga[1] / 1024:.1f} / {riga[2] / 1024:.0f} GB"
 
     def _batti(self):
         self.lampeggio = not self.lampeggio
@@ -340,14 +338,14 @@ class Testata(tk.Canvas):
         self.create_text(px + 20, py, text="MODELLO", anchor="w", fill=COL["testata2"], font=(FONT, 9))
         self._spia()
 
-        # strumenti della memoria
+        # strumenti
         mx0, mx1 = x0 + 262, x1 - 30
         self.create_line(mx0 - 18, y0 + 16, mx0 - 18, y1 - 16, fill="#0f0e11")
         self.create_line(mx0 - 17, y0 + 16, mx0 - 17, y1 - 16, fill="#4b4a52")
         self.quadranti, self.valori, self.foto = [], [], []
         if not self.righe:
             self.create_text(mx0, cy, anchor="w", fill=COL["testata2"], font=(FONT, 11),
-                             text="Leggo la memoria delle schede video…")
+                             text="Leggo i carichi del computer…")
             return
         colonne = min(2, len(self.righe))
         passo = (mx1 - mx0 + 18) / colonne
@@ -356,10 +354,10 @@ class Testata(tk.Canvas):
             self.strumento = Strumento(largo, self.ALTO)
         for i, riga in enumerate(self.righe):
             x = int(mx0 + (i % colonne) * passo)
-            y = y0 + 9 + (i // colonne) * (self.ALTO + 36)
+            y = y0 + 8 + (i // colonne) * self.RIGA
             self.create_text(x + 2, y + 8, anchor="w", text=riga[0], fill=COL["testo"], font=(FONT, 11))
             self.valori.append(self.create_text(x + largo - 2, y + 8, anchor="e", fill=COL["accento"],
-                                                font=(FONT, 11, "bold"), text=self._testo(riga)))
+                                                font=(FONT, 11, "bold"), text=riga[2]))
             self.foto.append(None)
             self.quadranti.append(self.create_image(x, y + 18, anchor="nw"))
             self._indica(i)

@@ -10,3 +10,4 @@ trafilatura
 pyflakes
 numpy
 pillow
+psutil
