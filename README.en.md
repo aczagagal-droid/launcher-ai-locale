@@ -12,6 +12,7 @@ Italian, as they appear on screen, with their meaning in English.
 ## Features
 - Finds your `.gguf` models automatically (LM Studio folders included) and starts them in one click.
 - Profiles for small and large models, multi-GPU split, adjustable context size.
+- Guitar-amp look with live analog meters for GPU memory, CPU load and system RAM.
 - Downloads models from Hugging Face, gated ones included (your token is never saved).
 - Browser assistant with speech recognition (Whisper) and spoken answers (Kokoro, offline).
 - Custom voices cloned from an audio sample (optional).

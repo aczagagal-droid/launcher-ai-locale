@@ -15,6 +15,8 @@ assistente con voce, documenti, ricerca web e controllo del codice Python. Tutto
 ## Cosa fa
 - Trova da solo i modelli `.gguf` (anche quelli di LM Studio) e li avvia con un clic.
 - Profili per modelli piccoli e grandi, ripartizione tra più GPU, contesto regolabile.
+- Grafica da amplificatore: strumenti analogici per la memoria delle schede video, il carico della CPU e la
+  RAM, aggiornati in tempo reale.
 - Scarica i modelli da Hugging Face, anche quelli ad accesso riservato (il token non viene salvato).
 - Assistente nel browser con riconoscimento vocale (Whisper) e risposta a voce (Kokoro, offline).
 - Voci personalizzate clonate da un campione audio (facoltativo).
