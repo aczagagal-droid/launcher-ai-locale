@@ -6,6 +6,10 @@ A Windows launcher that runs large language models on your own PC with
 [llama.cpp](https://github.com/ggml-org/llama.cpp), with no command line, and opens an assistant
 with voice, documents, web search and Python code review. Everything runs locally.
 
+![The launcher: analog meters for GPUs, CPU and RAM, model list and context knob](immagini/launcher.png)
+
+*Model list and meter readings are sample data.*
+
 **Note:** the program's interface is in Italian. The labels in brackets below are given in
 Italian, as they appear on screen, with their meaning in English.
 

@@ -6,6 +6,10 @@ Un launcher per Windows che avvia modelli linguistici sul tuo PC con
 [llama.cpp](https://github.com/ggml-org/llama.cpp), senza usare la riga di comando, e apre un
 assistente con voce, documenti, ricerca web e controllo del codice Python. Tutto gira in locale.
 
+![Il launcher: strumenti analogici per schede video, CPU e RAM, elenco dei modelli e manopola del contesto](immagini/launcher.png)
+
+*Elenco dei modelli e valori degli strumenti sono di esempio.*
+
 > **English:** a Windows GUI launcher for local LLMs (llama.cpp `llama-server`). It finds your
 > `.gguf` models, handles GPU/RAM profiles, downloads models from Hugging Face and opens a local
 > assistant with speech recognition (Whisper), offline neural voices (Kokoro), optional voice
