@@ -364,14 +364,30 @@ class Testata(tk.Canvas):
 
 
 class Manopola(tk.Canvas):
-    """Manopola a scatti legata a una StringVar: si trascina, si gira con la rotella o con le frecce."""
-    ARCO = 270
+    """Manopola a scatti legata a una StringVar: si trascina, si gira con la rotella o con le frecce.
 
-    def __init__(self, parent, var, valori, etichette, lato=96, bg=None):
-        super().__init__(parent, width=lato + 34, height=lato, bg=bg or COL["carta"], highlightthickness=0,
+    Corpo nero zigrinato, cappuccio in alluminio tornito, tacca bianca. La luce viene dall'alto a sinistra e resta
+    ferma mentre la manopola gira, come su una vera. Disegnata al quadruplo e rimpicciolita."""
+    ARCO, K, RAGGIO, DENTI = 270, 4, 31, 30
+    LUCE = math.radians(-125)
+
+    def __init__(self, parent, var, valori, etichette, lato=102, bg=None):
+        self.fondo = bg or COL["carta"]
+        super().__init__(parent, width=lato + 38, height=lato, bg=self.fondo, highlightthickness=0,
                          cursor="hand2", takefocus=1)
         self.var, self.valori, self.etichette, self.lato = var, valori, etichette, lato
-        self.traccia = var.trace_add("write", lambda *_: self.disegna())
+        self.cx, self.cy = (lato + 38) // 2, lato // 2 + 4
+        self.scelto = self._indice()
+        self.angolo = self._angolo(self.scelto)
+        self._anim = None
+        self._base, self._cappuccio = self._fermo()
+        self.figura = self.create_image(0, 0, anchor="nw")
+        self.scritte = []
+        for i, t in enumerate(etichette):
+            a = self._angolo(i)
+            self.scritte.append(self.create_text(self.cx + math.cos(a) * (self.RAGGIO + 23),
+                                                 self.cy + math.sin(a) * (self.RAGGIO + 17), text=t))
+        traccia = var.trace_add("write", lambda *_: self._cambiato())
         self.bind("<Button-1>", self._punta)
         self.bind("<B1-Motion>", self._punta)
         self.bind("<MouseWheel>", lambda e: self._scatta(1 if e.delta > 0 else -1))
@@ -379,6 +395,7 @@ class Manopola(tk.Canvas):
             self.bind(tasto, lambda e, d=d: self._scatta(d))
         self.bind("<FocusIn>", lambda e: self.disegna())
         self.bind("<FocusOut>", lambda e: self.disegna())
+        self.bind("<Destroy>", lambda e: var.trace_remove("write", traccia))
         self.disegna()
 
     def _indice(self):
@@ -398,7 +415,7 @@ class Manopola(tk.Canvas):
 
     def _punta(self, e):
         self.focus_set()
-        dx, dy = e.x - (self.lato + 34) / 2, e.y - self.lato / 2 - 3
+        dx, dy = e.x - self.cx, e.y - self.cy
         if math.hypot(dx, dy) < 5:
             return
         a = math.atan2(dy, dx)
@@ -406,24 +423,124 @@ class Manopola(tk.Canvas):
         if self.valori[i] != self.var.get():
             self.var.set(self.valori[i])
 
+    # ---- movimento
+    def _cambiato(self):
+        self.scelto = self._indice()
+        if self._anim is None:
+            self._gira()
+
+    def _gira(self):
+        """Porta la manopola sullo scatto scelto in circa un decimo di secondo."""
+        self._anim = None
+        manca = self._angolo(self.scelto) - self.angolo
+        if abs(manca) < 0.02:
+            self.angolo = self._angolo(self.scelto)
+        else:
+            self.angolo += manca * 0.4
+            self._anim = self.after(16, self._gira)
+        self.disegna()
+
+    # ---- disegno
+    def _cerchio(self, d, r, dy=0.0, **k):
+        x, y, r = self.cx * self.K, (self.cy + dy) * self.K, r * self.K
+        d.ellipse((x - r, y - r, x + r, y + r), **k)
+
+    def _fermo(self):
+        """Parti che non girano: pannello con incavo e ombra, e il cappuccio di alluminio (la luce è fissa)."""
+        k, R = self.K, self.RAGGIO
+        dim = (int(self["width"]) * k, int(self["height"]) * k)
+        base = Image.new("RGB", dim, self.fondo)
+        ombra = Image.new("L", dim, 0)
+        d = ImageDraw.Draw(ombra)
+        x, y = (self.cx + 3) * k, (self.cy + 5) * k
+        d.ellipse((x - R * k, y - R * k, x + R * k, y + R * k), fill=190)
+        base.paste("#000000", (0, 0), ombra.filter(ImageFilter.GaussianBlur(3.2 * k)))
+        self._cerchio(ImageDraw.Draw(base), R + 1.6, fill="#0c0b0e")
+
+        # alluminio tornito: riflessi a ventaglio in due direzioni opposte e righe sottili del tornio
+        cap = Image.new("RGBA", dim, (0, 0, 0, 0))
+        d = ImageDraw.Draw(cap)
+        rc, cx, cy = R * 0.6, self.cx * k, self.cy * k
+        for g in range(0, 720):
+            a = math.radians(g / 2)
+            q = abs(math.cos(a - self.LUCE))
+            v = 0.42 + 0.50 * q ** 5 + 0.16 * abs(math.cos(a - self.LUCE - 1.15)) ** 14
+            col = mescola("#3f4144", "#fdfdfb", min(1.0, v))
+            r = rc * k
+            d.polygon([(cx, cy), (cx + math.cos(a) * r, cy + math.sin(a) * r),
+                       (cx + math.cos(a + 0.012) * r, cy + math.sin(a + 0.012) * r)], fill=col)
+        righe = Image.new("RGBA", dim, (0, 0, 0, 0))
+        d = ImageDraw.Draw(righe)
+        for n in range(1, int(rc * 2)):
+            self._cerchio(d, n / 2, outline=(0, 0, 0, 26) if n % 2 else (255, 255, 255, 26))
+        cap.alpha_composite(righe)
+        d = ImageDraw.Draw(cap)
+        # smusso lucido: chiaro verso la luce, scuro dalla parte opposta
+        g0 = math.degrees(self.LUCE)
+        r = rc * k
+        riq = (cx - r, cy - r, cx + r, cy + r)
+        d.ellipse(riq, outline="#6d6f72", width=k)
+        d.arc(riq, g0 - 75, g0 + 75, fill="#ffffff", width=k)
+        d.arc(riq, g0 + 110, g0 + 250, fill="#2a2b2d", width=k)
+        return base, cap
+
     def disegna(self):
-        self.delete("all")
-        cx, cy, r = (self.lato + 34) / 2, self.lato / 2 + 3, self.lato * 0.27
-        sel = self._indice()
-        for i, t in enumerate(self.etichette):
+        k, R = self.K, self.RAGGIO
+        im = self._base.copy()
+        d = ImageDraw.Draw(im)
+        cx, cy = self.cx * k, self.cy * k
+
+        def punto(a, r):
+            return cx + math.cos(a) * r * k, cy + math.sin(a) * r * k
+
+        # tacche serigrafate sul pannello
+        for i in range(len(self.etichette)):
             a = self._angolo(i)
-            c, s = math.cos(a), math.sin(a)
-            col = COL["accento"] if i == sel else COL["testata2"]
-            self.create_line(cx + c * (r + 4), cy + s * (r + 4), cx + c * (r + 8), cy + s * (r + 8), fill=col, width=2)
-            self.create_text(cx + c * (r + 20), cy + s * (r + 15), text=t, fill=col,
-                             font=(FONT, 9, "bold" if i == sel else "normal"))
+            acceso = i == self.scelto
+            d.line((*punto(a, R + 4), *punto(a, R + 9)), width=round((2.2 if acceso else 1.5) * k),
+                   fill=COL["accento"] if acceso else COL["testata2"])
         if self.focus_get() is self:
-            self.create_oval(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, outline=COL["accento"])
-        self.create_oval(cx - r + 1, cy - r + 3, cx + r + 2, cy + r + 4, fill="#141317", outline="")
-        for k in range(12):   # corpo avorio, illuminato dall'alto
-            q = r * (1 - k * 0.055)
-            self.create_oval(cx - q, cy - q - k * 0.25, cx + q, cy + q - k * 0.25, outline="",
-                             fill=mescola("#8f8466", "#efe6cc", k / 11))
-        a = self._angolo(sel)
-        self.create_line(cx + math.cos(a) * r * 0.25, cy + math.sin(a) * r * 0.25,
-                         cx + math.cos(a) * r * 0.92, cy + math.sin(a) * r * 0.92, fill="#1d1610", width=3)
+            self._cerchio(d, R + 2.4, outline=COL["accento"], width=k)
+
+        # corpo zigrinato: ogni spicchio prende luce secondo la sua inclinazione
+        passi = self.DENTI * 10
+        bordo = []
+        for n in range(passi + 1):
+            a = self.angolo + 2 * math.pi * n / passi
+            f = self.DENTI * 2 * math.pi * n / passi
+            bordo.append((a, R - 0.9 * (0.5 - 0.5 * math.cos(f)), f))
+        for (a0, r0, f), (a1, r1, _) in zip(bordo, bordo[1:]):
+            normale = a0 + 0.95 * math.sin(f)
+            luce = max(0.0, math.cos(normale - self.LUCE))
+            controluce = max(0.0, math.cos(normale - self.LUCE - math.pi)) * 0.10
+            col = mescola("#08080a", "#a9abb2", min(1.0, 0.05 + 0.34 * luce + 0.42 * luce ** 9 + controluce))
+            d.polygon([punto(a0, R * 0.7), punto(a0, r0), punto(a1, r1), punto(a1, R * 0.7)], fill=col)
+        # spalla superiore, liscia e leggermente lucida
+        for n in range(14):
+            self._cerchio(d, R * 0.83 - n * 0.35, dy=-0.02 * n, fill=mescola("#34353a", "#141417", n / 13))
+        riq = (cx - R * 0.83 * k, cy - R * 0.83 * k, cx + R * 0.83 * k, cy + R * 0.83 * k)
+        g0 = math.degrees(self.LUCE)
+        d.arc(riq, g0 - 60, g0 + 60, fill="#85878e", width=round(0.7 * k))
+
+        # tacca bianca sul corpo
+        a = self.angolo
+        largo = 2.6 * k
+        p0, p1 = punto(a, R * 0.66), punto(a, R * 0.95)
+        d.line((*p0, *p1), fill="#f7f5ee", width=round(largo))
+        for q in (p0, p1):
+            d.ellipse((q[0] - largo / 2, q[1] - largo / 2, q[0] + largo / 2, q[1] + largo / 2), fill="#f7f5ee")
+        self._cerchio(d, R * 0.6 + 1.1, fill="#060607")                    # fessura attorno al cappuccio
+        im.paste(self._cappuccio, (0, 0), self._cappuccio)
+        # incisione sul cappuccio, con il filo di luce sul bordo
+        d = ImageDraw.Draw(im)
+        ox, oy = -math.sin(a) * 0.9 * k, math.cos(a) * 0.9 * k
+        p0, p1 = punto(a, R * 0.24), punto(a, R * 0.54)
+        d.line((p0[0] + ox, p0[1] + oy, p1[0] + ox, p1[1] + oy), fill="#f4f4f2", width=k)
+        d.line((*p0, *p1), fill="#1b1c1e", width=round(1.5 * k))
+
+        self.foto = ImageTk.PhotoImage(im.reduce(k))
+        self.itemconfigure(self.figura, image=self.foto)
+        for i, t in enumerate(self.scritte):
+            acceso = i == self.scelto
+            self.itemconfigure(t, fill=COL["accento"] if acceso else COL["testata2"],
+                               font=(FONT, 9, "bold" if acceso else "normal"))
