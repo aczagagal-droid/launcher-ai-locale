@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+import ampli_ui
 import clone
 import gguf_meta
 import gpu_utils
@@ -462,11 +463,7 @@ def _make_compiler_handler(directory: Path, ollama_url="http://127.0.0.1:8080"):
 
 
 # ----------------------------------------------------------------- interfaccia
-COL = {
-    "sfondo": "#eef1f7", "carta": "#ffffff", "testata": "#1e293b", "testata2": "#94a3b8",
-    "accento": "#2563eb", "accento_scuro": "#1d4ed8", "rosso": "#dc2626", "rosso_scuro": "#b91c1c",
-    "verde": "#16a34a", "testo": "#0f172a", "grigio": "#64748b", "bordo": "#d8dee9", "arancio": "#b45309",
-}
+COL = ampli_ui.COL  # colori del tema «amplificatore»
 GPU_MODI = {  # chiave: testo mostrato
     "piccola": "Piccola, se il modello ci sta",
     "solo_piccola": "Solo la piccola (+ RAM)",
@@ -483,8 +480,8 @@ class Launcher(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Launcher modelli locali")
-        self.geometry("1240x860")
-        self.minsize(980, 640)
+        self.geometry(f"1240x{min(935, self.winfo_screenheight() - 110)}")
+        self.minsize(1000, 760)
         self.configure(bg=COL["sfondo"])
 
         self.cfg = load_config()
@@ -554,47 +551,18 @@ class Launcher(tk.Tk):
 
     # ---- stile
     def setup_style(self):
-        st = ttk.Style(self)
-        try:
-            st.theme_use("clam")
-        except tk.TclError:
-            pass
-        f = ("Segoe UI", 10)
-        st.configure(".", font=f, background=COL["sfondo"], foreground=COL["testo"])
-        st.configure("TFrame", background=COL["sfondo"])
-        st.configure("Card.TFrame", background=COL["carta"], relief="solid", borderwidth=1)
-        st.configure("Card.TLabel", background=COL["carta"])
-        st.configure("CardMuted.TLabel", background=COL["carta"], foreground=COL["grigio"])
-        st.configure("CardTitle.TLabel", background=COL["carta"], font=("Segoe UI Semibold", 12))
-        st.configure("Big.TLabel", background=COL["carta"], font=("Segoe UI Semibold", 13))
-        st.configure("Muted.TLabel", foreground=COL["grigio"])
-        st.configure("Card.TCheckbutton", background=COL["carta"])
-        st.configure("Card.TRadiobutton", background=COL["carta"])
-        st.configure("TLabelframe", background=COL["sfondo"])
-        st.configure("TLabelframe.Label", background=COL["sfondo"], font=("Segoe UI Semibold", 10))
-        st.configure("TButton", padding=(10, 5))
-        st.configure("Accent.TButton", background=COL["accento"], foreground="white",
-                     font=("Segoe UI Semibold", 11), padding=(14, 8), borderwidth=0)
-        st.map("Accent.TButton", background=[("active", COL["accento_scuro"]), ("disabled", "#93c5fd")])
-        st.configure("Stop.TButton", background=COL["rosso"], foreground="white",
-                     font=("Segoe UI Semibold", 11), padding=(14, 8), borderwidth=0)
-        st.map("Stop.TButton", background=[("active", COL["rosso_scuro"])])
-        st.configure("TNotebook", background=COL["sfondo"], borderwidth=0)
-        st.configure("TNotebook.Tab", padding=(16, 7), font=("Segoe UI Semibold", 10))
-        st.map("TNotebook.Tab", background=[("selected", COL["carta"])])
-        st.configure("Treeview", rowheight=26, font=("Segoe UI", 10), fieldbackground=COL["carta"])
-        st.configure("Treeview.Heading", font=("Segoe UI Semibold", 10), padding=(6, 4))
-        st.map("Treeview", background=[("selected", COL["accento"])], foreground=[("selected", "white")])
-        st.configure("Gpu.Horizontal.TProgressbar", troughcolor="#334155", background="#38bdf8", borderwidth=0)
+        ampli_ui.applica_tema(self)
 
-    def card(self, parent, title: str = "", subtitle: str = "", wrap: int = 480):
-        """Riquadro bianco con titolo; restituisce (riquadro, corpo)."""
+    def card(self, parent, title: str = "", subtitle: str = "", wrap: int = 0):
+        """Pannello con titolo; restituisce (riquadro, corpo). wrap=0: il testo va a capo alla larghezza del pannello."""
         outer = ttk.Frame(parent, style="Card.TFrame", padding=14)
         if title:
             ttk.Label(outer, text=title, style="CardTitle.TLabel").pack(anchor="w")
         if subtitle:
-            ttk.Label(outer, text=subtitle, style="CardMuted.TLabel", wraplength=wrap, justify="left").pack(
-                anchor="w", pady=(2, 8))
+            lbl = ttk.Label(outer, text=subtitle, style="CardMuted.TLabel", wraplength=wrap or 300, justify="left")
+            lbl.pack(anchor="w", pady=(2, 8))
+            if not wrap:
+                outer.bind("<Configure>", lambda e: lbl.configure(wraplength=max(150, e.width - 34)))
         body = ttk.Frame(outer, style="Card.TFrame", padding=0)
         body.configure(relief="flat", borderwidth=0)
         body.pack(fill="both", expand=True)
@@ -602,20 +570,16 @@ class Launcher(tk.Tk):
 
     # ---- costruzione finestra
     def build_ui(self):
-        # testata: titolo, stato del modello, memoria delle schede video
-        head = tk.Frame(self, bg=COL["testata"], padx=16, pady=10)
-        head.pack(fill="x")
-        tk.Label(head, text="🦙  Launcher modelli locali", bg=COL["testata"], fg="white",
-                 font=("Segoe UI Semibold", 15)).pack(side="left")
-        self.gpu_box = tk.Frame(head, bg=COL["testata"])
-        self.gpu_box.pack(side="right")
-        self.gpu_bars = []
-        stato = tk.Frame(self, bg=COL["carta"], padx=16, pady=8, highlightthickness=1,
-                         highlightbackground=COL["bordo"])
+        # frontale dell'amplificatore con i VU meter, poi la riga con lo stato del modello
+        self.testata = ampli_ui.Testata(self)
+        self.testata.pack(fill="x", padx=6, pady=(6, 0))
+        self.v_status.trace_add("write", lambda *_: self.aggiorna_spia())
+        stato = tk.Frame(self, bg=COL["sfondo"], padx=12, pady=8)
         stato.pack(fill="x")
-        self.lbl_status = tk.Label(stato, textvariable=self.v_status, bg=COL["carta"], fg=COL["testo"],
-                                   font=("Segoe UI Semibold", 11), anchor="w")
-        self.lbl_status.pack(side="left", fill="x", expand=True)
+        self.lbl_status = tk.Label(stato, textvariable=self.v_status, bg=COL["pozzo"], fg=COL["testo"],
+                                   font=("Segoe UI Semibold", 11), anchor="w", padx=12, pady=6,
+                                   highlightthickness=1, highlightbackground=COL["bordo"])
+        self.lbl_status.pack(side="left", fill="x", expand=True, padx=(0, 6))
         ttk.Button(stato, text="■  Ferma modello", command=self.stop_server).pack(side="right", padx=(6, 0))
         ttk.Button(stato, text="🧹  Libera GPU", command=self.free_gpu).pack(side="right", padx=(6, 0))
         ttk.Button(stato, text="🤖  Apri N43", command=self.open_n43).pack(side="right", padx=(6, 0))
@@ -637,6 +601,12 @@ class Launcher(tk.Tk):
         self.build_tab_voice()
         self.build_tab_adv()
         self.build_tab_log()
+
+    def aggiorna_spia(self):
+        """La spia della testata segue lo stato del modello."""
+        t = self.v_status.get()
+        self.testata.accendi("attesa" if t.startswith("⏳") else "pronto" if t.startswith("✅")
+                             else "errore" if t.startswith("⚠") else "spento")
 
     def build_tab_models(self):
         t = self.tab_models
@@ -668,8 +638,8 @@ class Launcher(tk.Tk):
             self.tree.heading(c, text=txt, anchor=anc)
             self.tree.column(c, width=w, anchor=anc, stretch=(c == "nome"))
         self.tree.tag_configure("uncensored", foreground=COL["arancio"])
-        self.tree.tag_configure("componente", foreground="#9ca3af")
-        self.tree.tag_configure("pari", background="#f8fafc")
+        self.tree.tag_configure("componente", foreground=COL["spento"])
+        self.tree.tag_configure("pari", background=COL["riga"])
         sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.grid(row=0, column=0, sticky="nsew")
@@ -704,9 +674,14 @@ class Launcher(tk.Tk):
             row=3, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
         ttk.Label(rb, text="Contesto (token)", style="Card.TLabel").grid(row=4, column=0, sticky="w", pady=4)
-        ttk.Combobox(rb, textvariable=self.v_ctx, width=10,
-                     values=("4096", "8192", "16384", "32768", "65536", "131072")).grid(
-            row=4, column=1, sticky="ew", pady=4)
+        contesti = ("4096", "8192", "16384", "32768", "65536", "131072")
+        cf = ttk.Frame(rb, style="Card.TFrame")
+        cf.configure(borderwidth=0)
+        cf.grid(row=4, column=1, sticky="ew", pady=2)
+        cf.columnconfigure(1, weight=1)
+        ampli_ui.Manopola(cf, self.v_ctx, contesti, ("4K", "8K", "16K", "32K", "64K", "128K")).grid(row=0, column=0)
+        ttk.Combobox(cf, textvariable=self.v_ctx, width=8, values=contesti).grid(
+            row=0, column=1, sticky="ew", padx=(8, 0))
         if len(self.gpus) > 1:
             ttk.Label(rb, text="Schede video", style="Card.TLabel").grid(row=5, column=0, sticky="w", pady=4)
             cbg = ttk.Combobox(rb, textvariable=self.v_gpumodo, state="readonly", values=list(GPU_MODI.values()))
@@ -721,26 +696,31 @@ class Launcher(tk.Tk):
         self.cb_profile.bind("<<ComboboxSelected>>", lambda e: self.apply_profile())
         ttk.Label(rb, textvariable=self.v_profinfo, style="CardMuted.TLabel", wraplength=330, justify="left").grid(
             row=51, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        ttk.Label(rb, text="Più contesto = documenti più lunghi, ma più memoria e più lentezza.\n"
-                           "Con «Layer su GPU = auto» llama.cpp usa la RAM se la scheda non basta.",
+        ttk.Label(rb, text="Più contesto = documenti più lunghi, ma più memoria e lentezza.",
                   style="CardMuted.TLabel", wraplength=330, justify="left").grid(
-            row=52, column=0, columnspan=2, sticky="w", pady=(0, 12))
+            row=52, column=0, columnspan=2, sticky="w")
 
-        ttk.Button(rb, text="▶   Avvia modello", style="Accent.TButton", command=self.start_model).grid(
-            row=53, column=0, columnspan=2, sticky="ew", pady=(4, 6))
-        ttk.Button(rb, text="■   Ferma modello", style="Stop.TButton", command=self.stop_server).grid(
-            row=54, column=0, columnspan=2, sticky="ew")
-        ttk.Checkbutton(rb, text="Apri l'assistente quando il modello è pronto", variable=self.v_auto,
+        # i comandi stanno fissi in fondo al pannello: si vedono anche con la finestra piccola
+        piede = ttk.Frame(right, style="Card.TFrame")
+        piede.configure(borderwidth=0)
+        piede.pack(side="bottom", fill="x", pady=(8, 0), before=rb)
+        piede.columnconfigure(0, weight=3)
+        piede.columnconfigure(1, weight=1)
+        ttk.Button(piede, text="▶   Avvia modello", style="Accent.TButton", command=self.start_model).grid(
+            row=0, column=0, sticky="ew", padx=(0, 6))
+        ttk.Button(piede, text="■   Ferma", style="Stop.TButton", command=self.stop_server).grid(
+            row=0, column=1, sticky="ew")
+        ttk.Checkbutton(piede, text="Apri l'assistente quando il modello è pronto", variable=self.v_auto,
                         command=self.save_auto_open, style="Card.TCheckbutton").grid(
-            row=55, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
     def build_tab_apps(self):
         t = self.tab_apps
-        for c in range(2):
+        for c in range(3):
             t.columnconfigure(c, weight=1, uniform="app")
         apps = [
             ("🤖  N43 – agente", "Chat con il modello: legge PDF, Word, foto; crea manuali in PDF e Word; "
-             "🌍 traduce in oltre 25 lingue; con ComfyUI 🎨 crea e 🖌️ modifica foto, 🎬 fa video e "
+             "🌍 traduce in oltre 25 lingue; con ComfyUI 🎨 crea e 🖌 modifica foto, 🎬 fa video e "
              "🎵 musica; cerca sul web.", "Apri N43", self.open_n43, "n43"),
             ("🌐  Assistente", "L'assistente vocale con trascrizione Whisper e voci personalizzate.",
              "Apri assistente", self.open_app, None),
@@ -748,14 +728,14 @@ class Launcher(tk.Tk):
              "Apri studio romanzi", self.open_novel, None),
             ("🎬  Prompt Compiler", "Costruisce prompt e storyboard per i video.",
              "Apri Prompt Compiler", self.open_compiler, None),
-            ("🎞️  Prompt video", "Prompt video in italiano per ComfyUI.",
+            ("🎞  Prompt video", "Prompt video in italiano per ComfyUI.",
              "Apri Prompt video", self.open_prompt_video, None),
         ]
         if not (BASE / "romanzo.py").is_file():  # lo Studio romanzi è un modulo a parte, non sempre presente
             apps = [a for a in apps if a[3] != self.open_novel]
         for i, (title, desc, btn, cmd, extra) in enumerate(apps):
             box, body = self.card(t, title, desc)
-            box.grid(row=i // 2, column=i % 2, sticky="nsew", padx=6, pady=6)
+            box.grid(row=i // 3, column=i % 3, sticky="nsew", padx=6, pady=6)
             row = ttk.Frame(body, style="Card.TFrame")
             row.configure(borderwidth=0)
             row.pack(fill="x")
@@ -765,7 +745,7 @@ class Launcher(tk.Tk):
 
         # Claude Code
         box, body = self.card(t, "💻  Claude Code", "Lavora su un progetto nella cartella scelta.")
-        box.grid(row=2, column=1, sticky="nsew", padx=6, pady=6)
+        box.grid(row=2, column=0, columnspan=3, sticky="nsew", padx=6, pady=6)
         body.columnconfigure(0, weight=1)
         ttk.Entry(body, textvariable=self.v_cdir).grid(row=0, column=0, sticky="ew")
         ttk.Button(body, text="Sfoglia…", command=self.pick_claude_dir).grid(row=0, column=1, padx=(6, 0))
@@ -778,9 +758,9 @@ class Launcher(tk.Tk):
                             command=self.save_claude_mode).grid(row=1 + i, column=0, columnspan=2, sticky="w",
                                                                 pady=(6 if i == 0 else 0, 0))
         ttk.Button(body, text="Apri", style="Accent.TButton", command=self.open_claude_mode).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+            row=1, column=1, rowspan=2, sticky="e", padx=(6, 0), pady=(8, 0))
         ttk.Label(t, text="Tutti i programmi usano il modello avviato nella scheda «Modelli»: avvialo prima.",
-                  style="Muted.TLabel").grid(row=3, column=0, columnspan=2, sticky="w", padx=6, pady=(8, 0))
+                  style="Muted.TLabel").grid(row=3, column=0, columnspan=3, sticky="w", padx=6, pady=(8, 0))
 
     def build_tab_voice(self):
         box, b = self.card(self.tab_voice, "🎤  Voce personalizzata (motore Qwen3-TTS)",
@@ -848,7 +828,7 @@ class Launcher(tk.Tk):
         t.columnconfigure(0, weight=1)
         t.rowconfigure(0, weight=1)
         self.log = ScrolledText(t, state="disabled", font=("Consolas", 9), wrap="none",
-                                bg="#0f172a", fg="#e2e8f0", insertbackground="white", relief="flat")
+                                bg=COL["pozzo"], fg="#f3d9a4", insertbackground="white", relief="flat")
         self.log.grid(row=0, column=0, sticky="nsew")
         bar = ttk.Frame(t)
         bar.grid(row=1, column=0, sticky="w", pady=(8, 0))
@@ -1482,7 +1462,7 @@ class Launcher(tk.Tk):
             row=7, column=0, columnspan=2, sticky="w", pady=(8, 0)
         )
         ttk.Label(
-            box, text="Usa solo voci tue o di persone che ti hanno dato il consenso.", foreground="#666"
+            box, text="Usa solo voci tue o di persone che ti hanno dato il consenso.", style="Muted.TLabel"
         ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
     # ---- download dei modelli da Hugging Face
@@ -1981,25 +1961,10 @@ class Launcher(tk.Tk):
             self.ui_q.put(lambda: self._show_gpu(rows))
 
         threading.Thread(target=work, daemon=True).start()
-        self.after(3000, self.update_gpu)
+        self.after(2000, self.update_gpu)
 
     def _show_gpu(self, rows):
-        if len(self.gpu_bars) != len(rows):
-            for w in self.gpu_box.winfo_children():
-                w.destroy()
-            self.gpu_bars = []
-            for i, name, _, _ in rows:
-                f = tk.Frame(self.gpu_box, bg=COL["testata"])
-                f.pack(side="left", padx=(14, 0))
-                lbl = tk.Label(f, bg=COL["testata"], fg=COL["testata2"], font=("Segoe UI", 9), anchor="w")
-                lbl.pack(fill="x")
-                bar = ttk.Progressbar(f, style="Gpu.Horizontal.TProgressbar", length=170, maximum=100)
-                bar.pack()
-                self.gpu_bars.append((lbl, bar))
-        for (lbl, bar), (i, name, used, total) in zip(self.gpu_bars, rows):
-            short = name.replace("NVIDIA GeForce ", "")
-            lbl.configure(text=f"GPU {i} · {short} · {used / 1024:.1f}/{total / 1024:.0f} GB")
-            bar["value"] = 100.0 * used / total if total else 0
+        self.testata.mostra(rows)
 
     # ---- log e stato
     def read_output(self, proc, prefix):
@@ -2051,7 +2016,7 @@ class Launcher(tk.Tk):
             code = self.server.poll()
             if code is not None:
                 self.v_status.set(f"⚠️ Il modello si è fermato (codice {code}) – guarda la scheda «Registro»")
-                self.lbl_status.configure(fg=COL["rosso"])
+                self.lbl_status.configure(fg=COL["rosso_testo"])
                 self.nb.select(self.tab_log)
                 hint = gpu_utils.crash_hint(self.llama_tail)
                 if hint:
